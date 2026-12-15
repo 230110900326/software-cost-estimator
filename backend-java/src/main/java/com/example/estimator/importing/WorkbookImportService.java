@@ -1,6 +1,7 @@
 package com.example.estimator.importing;
 
 import com.example.estimator.analysis.FeatureAnalyzer;
+import com.example.estimator.analysis.FunctionItemSplitter;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -10,6 +11,7 @@ import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +30,10 @@ public class WorkbookImportService {
             "system_name", "subsystem_name", "module_level_1", "module_level_2", "module_level_3", "module_level_4");
     private final DataFormatter formatter = new DataFormatter();
     private final FeatureAnalyzer analyzer = new FeatureAnalyzer();
+    private FunctionItemSplitter splitter = new FunctionItemSplitter();
+
+    @Autowired
+    void setSplitter(FunctionItemSplitter splitter) { this.splitter = splitter; }
 
     public Map<String, Object> inspect(Path path, String sourceName) throws IOException {
         if (sourceName.toLowerCase().endsWith(".docx")) return inspectDocx(path, sourceName);
@@ -93,7 +99,7 @@ public class WorkbookImportService {
         }
         inheritHierarchy(records, mapping.keySet());
         analyzer.analyze(records);
-        return records;
+        return splitter.split(records);
     }
 
     private Map<String, Object> inspectDocx(Path path, String sourceName) throws IOException {
@@ -166,7 +172,7 @@ public class WorkbookImportService {
             }
             inheritHierarchy(records, mapping.keySet());
             analyzer.analyze(records);
-            return records;
+            return splitter.split(records);
         } catch (IllegalArgumentException exception) {
             throw exception;
         } catch (Exception exception) {
