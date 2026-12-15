@@ -33,16 +33,16 @@ class TemplateExportServiceTest {
         try (Workbook workbook = workbook(file); InputStream input = template("standard-template.xlsx");
              Workbook original = WorkbookFactory.create(input)) {
             var details = workbook.getSheet("规模估算");
-            assertEquals("EI", details.getRow(5).getCell(7).getStringCellValue());
-            assertEquals(4, details.getRow(5).getCell(8).getNumericCellValue());
-            assertEquals("低", details.getRow(5).getCell(9).getStringCellValue());
+            assertEquals("EI", details.getRow(5).getCell(9).getStringCellValue());
+            assertEquals(4, details.getRow(5).getCell(10).getNumericCellValue());
+            assertEquals("低", details.getRow(5).getCell(11).getStringCellValue());
             assertEquals("合计", details.getRow(167).getCell(0).getStringCellValue());
-            assertEquals(4, details.getRow(167).getCell(8).getNumericCellValue());
-            assertEquals("三级功能模块", details.getRow(4).getCell(14).getStringCellValue());
-            assertEquals("四级功能模块", details.getRow(4).getCell(15).getStringCellValue());
-            assertEquals("三级模块A", details.getRow(5).getCell(14).getStringCellValue());
-            assertEquals("四级模块B", details.getRow(5).getCell(15).getStringCellValue());
-            assertEquals("规模估算!L168", workbook.getSheet("开发费用估算").getRow(0).getCell(2).getCellFormula());
+            assertEquals(4, details.getRow(167).getCell(10).getNumericCellValue());
+            assertEquals("三级功能模块", details.getRow(4).getCell(5).getStringCellValue());
+            assertEquals("四级功能模块", details.getRow(4).getCell(6).getStringCellValue());
+            assertEquals("三级模块A", details.getRow(5).getCell(5).getStringCellValue());
+            assertEquals("四级模块B", details.getRow(5).getCell(6).getStringCellValue());
+            assertEquals("规模估算!N168", workbook.getSheet("开发费用估算").getRow(0).getCell(2).getCellFormula());
             assertPreservedOutsideDetails(original, workbook);
         }
     }
@@ -57,22 +57,23 @@ class TemplateExportServiceTest {
         try (Workbook workbook = workbook(file); InputStream input = template("modification-template.xlsx");
              Workbook original = WorkbookFactory.create(input)) {
             var details = workbook.getSheet("规模估算");
-            assertEquals("重用程度", details.getRow(4).getCell(8).getStringCellValue());
-            assertEquals("修改类型", details.getRow(4).getCell(9).getStringCellValue());
-            assertEquals("低", details.getRow(5).getCell(8).getStringCellValue());
-            assertEquals("修改", details.getRow(5).getCell(9).getStringCellValue());
-            assertEquals(CellType.FORMULA, details.getRow(5).getCell(7).getCellType());
-            assertTrue(details.getRow(5).getCell(10).getCellFormula().contains("H6"));
-            assertTrue(details.getRow(5).getCell(10).getCellFormula().contains("I6"));
-            assertTrue(details.getRow(5).getCell(10).getCellFormula().contains("J6"));
-            assertEquals("三级功能模块", details.getRow(4).getCell(13).getStringCellValue());
-            assertEquals("四级功能模块", details.getRow(4).getCell(14).getStringCellValue());
-            assertEquals("", details.getRow(5).getCell(13).toString());
-            assertEquals("", details.getRow(5).getCell(14).toString());
+            assertEquals("三级功能模块", details.getRow(4).getCell(4).getStringCellValue());
+            assertEquals("四级功能模块", details.getRow(4).getCell(5).getStringCellValue());
+            assertEquals("重用程度", details.getRow(4).getCell(10).getStringCellValue());
+            assertEquals("修改类型", details.getRow(4).getCell(11).getStringCellValue());
+            assertEquals("低", details.getRow(5).getCell(10).getStringCellValue());
+            assertEquals("修改", details.getRow(5).getCell(11).getStringCellValue());
+            assertEquals(CellType.FORMULA, details.getRow(5).getCell(9).getCellType());
+            assertTrue(details.getRow(5).getCell(12).getCellFormula().contains("J6"));
+            assertTrue(details.getRow(5).getCell(12).getCellFormula().contains("K6"),
+                    details.getRow(5).getCell(12).getCellFormula());
+            assertTrue(details.getRow(5).getCell(12).getCellFormula().contains("L6"));
+            assertEquals("", details.getRow(5).getCell(4).toString());
+            assertEquals("", details.getRow(5).getCell(5).toString());
             for (int column = 0; column < 15; column++) {
                 assertFalse("复杂程度".equals(details.getRow(4).getCell(column).toString()));
             }
-            assertEquals("规模估算!K249", workbook.getSheet("开发费用估算").getRow(0).getCell(2).getCellFormula());
+            assertEquals("规模估算!M249", workbook.getSheet("开发费用估算").getRow(0).getCell(2).getCellFormula());
             assertPreservedOutsideDetails(original, workbook);
         }
     }
@@ -87,12 +88,13 @@ class TemplateExportServiceTest {
         try (Workbook workbook = workbook(file)) {
             var main = workbook.getSheet("规模估算");
             assertEquals("合计", main.getRow(167).getCell(0).getStringCellValue());
-            assertEquals(4 * 713, main.getRow(167).getCell(8).getNumericCellValue());
+            assertEquals(4 * 713, main.getRow(167).getCell(10).getNumericCellValue());
             assertTrue(hasMergedColumn(main, 1));
             assertTrue(hasMergedColumn(main, 2));
+            assertTrue(hasMergedColumn(main, 7));
             assertTrue(workbook.getSheet("规模估算_续5") != null);
             assertEquals(713, workbook.getSheet("规模估算_续5").getRow(69).getCell(0).getNumericCellValue());
-            assertEquals("规模估算!L168", workbook.getSheet("开发费用估算").getRow(0).getCell(2).getCellFormula());
+            assertEquals("规模估算!N168", workbook.getSheet("开发费用估算").getRow(0).getCell(2).getCellFormula());
         }
     }
 
@@ -116,6 +118,7 @@ class TemplateExportServiceTest {
                     var a = left.getRow(row).getCell(column);
                     var b = right.getRow(row).getCell(column);
                     if (a == null) continue;
+                    if (left.getSheetName().equals("开发费用估算") && row == 0 && column == 2) continue;
                     if (a.getCellType() == CellType.FORMULA) assertEquals(a.getCellFormula(), b.getCellFormula());
                     else if (a.getCellType() == CellType.NUMERIC) assertEquals(a.getNumericCellValue(), b.getNumericCellValue());
                     else assertEquals(a.toString(), b.toString());
