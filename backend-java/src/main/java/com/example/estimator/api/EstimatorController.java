@@ -1,6 +1,8 @@
 package com.example.estimator.api;
 
 import com.example.estimator.api.ApiDtos.CalculateRequest;
+import com.example.estimator.api.ApiDtos.CompleteUploadRequest;
+import com.example.estimator.api.ApiDtos.ChunkUploadRequest;
 import com.example.estimator.api.ApiDtos.ExportRequest;
 import com.example.estimator.api.ApiDtos.ExtractRequest;
 import com.example.estimator.collaboration.CollaborationContext;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,6 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,17 +75,38 @@ public class EstimatorController {
     @PostMapping(value = "/imports/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String, Object> upload(@RequestPart("file") MultipartFile file) throws Exception {
         WorkbookStore.StoredFile stored = workbookStore.save(file);
+        return inspectStored(stored, file.getSize());
+    }
+
+    private Map<String, Object> inspectStored(WorkbookStore.StoredFile stored, long size) throws Exception {
         try {
             collaboration.require(Permission.EDIT, ResourceType.UPLOAD, stored.id());
             Map<String, Object> preview = new LinkedHashMap<>(importService.inspect(stored.path(), stored.originalName()));
             preview.put("uploadId", stored.id());
             collaboration.record(AuditAction.UPLOAD_ACCEPTED, ResourceType.UPLOAD, stored.id(), null,
-                    Map.of("originalName", stored.originalName(), "sizeBytes", file.getSize()));
+                    Map.of("originalName", stored.originalName(), "sizeBytes", size));
             return preview;
         } catch (Exception exception) {
             Files.deleteIfExists(stored.path());
             throw exception;
         }
+    }
+
+    @PostMapping("/imports/upload/chunks/{token}/{index}")
+    public Map<String, Object> uploadChunk(@PathVariable String token, @PathVariable int index,
+                                           @Valid @RequestBody ChunkUploadRequest request) throws Exception {
+        byte[] content;
+        try { content = Base64.getDecoder().decode(request.contentBase64()); }
+        catch (IllegalArgumentException exception) { throw new IllegalArgumentException("上传分片编码无效"); }
+        workbookStore.saveChunk(token, index, content);
+        return Map.of("received", index, "size", content.length);
+    }
+
+    @PostMapping("/imports/upload/chunks/{token}/complete")
+    public Map<String, Object> completeUpload(@PathVariable String token,
+                                              @Valid @RequestBody CompleteUploadRequest request) throws Exception {
+        WorkbookStore.StoredFile stored = workbookStore.completeChunks(token, request.originalName(), request.totalChunks());
+        return inspectStored(stored, Files.size(stored.path()));
     }
 
     @PostMapping("/imports/{uploadId}/extract")

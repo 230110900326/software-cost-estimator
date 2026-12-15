@@ -153,16 +153,50 @@ function handleDrop(event) {
   dragging.value = false
   uploadFile(event.dataTransfer?.files?.[0])
 }
+async function uploadChunked(file) {
+  const token = crypto.randomUUID().replaceAll('-', '')
+  const chunkSize = 512 * 1024
+  const totalChunks = Math.ceil(file.size / chunkSize)
+  let next = 0
+  async function worker() {
+    while (next < totalChunks) {
+      const index = next++
+      const chunk = file.slice(index * chunkSize, Math.min((index + 1) * chunkSize, file.size))
+      const bytes = new Uint8Array(await chunk.arrayBuffer())
+      let binary = ''
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+      }
+      const response = await fetch(apiPath(`/api/v1/imports/upload/chunks/${token}/${index}`), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contentBase64: btoa(binary) }),
+      })
+      if (!response.ok) throw new Error(await readError(response))
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, totalChunks) }, () => worker()))
+  const response = await fetch(apiPath(`/api/v1/imports/upload/chunks/${token}/complete`), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ originalName: file.name, totalChunks }),
+  })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json()
+}
 async function uploadFile(file) {
   if (!file || staticPreview) return
   error.value = ''
   busy.value = true
-  const form = new FormData()
-  form.append('file', file)
   try {
-    const response = await fetch(apiPath('/api/v1/imports/upload'), { method: 'POST', body: form })
-    if (!response.ok) throw new Error(await readError(response))
-    const data = await response.json()
+    let data
+    if (file.size > 2 * 1024 * 1024) {
+      data = await uploadChunked(file)
+    } else {
+      const form = new FormData()
+      form.append('file', file)
+      const response = await fetch(apiPath('/api/v1/imports/upload'), { method: 'POST', body: form })
+      if (!response.ok) throw new Error(await readError(response))
+      data = await response.json()
+    }
     uploadId.value = data.uploadId
     sourceName.value = data.sourceName
     preview.value = data

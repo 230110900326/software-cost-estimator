@@ -92,6 +92,10 @@ public final class ApiDtos {
             @NotNull @DecimalMin("1") Integer headerRow,
             @NotNull java.util.Map<String, Integer> mapping) {}
 
+    public record CompleteUploadRequest(@NotBlank String originalName, @NotNull Integer totalChunks) {}
+
+    public record ChunkUploadRequest(@NotBlank String contentBase64) {}
+
     public record ExportRequest(
             @NotBlank String template,
             String projectName,

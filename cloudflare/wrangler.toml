@@ -6,11 +6,12 @@ workers_dev = true
 routes = [
   { pattern = "www.wangdada.site", custom_domain = true },
   { pattern = "wangdada.site/", zone_name = "wangdada.site" },
-  { pattern = "wangdada.site/index.html", zone_name = "wangdada.site" },
+  { pattern = "wangdada.site/v/*", zone_name = "wangdada.site" },
   { pattern = "wangdada.site/assets/*", zone_name = "wangdada.site" }
 ]
 
 [assets]
 directory = "../frontend/dist"
 binding = "ASSETS"
+run_worker_first = true
 not_found_handling = "single-page-application"
