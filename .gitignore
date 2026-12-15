@@ -1,5 +1,6 @@
 .tmp/
 .wrangler/
+cloudflare/node_modules/
 data/
 backend/
 docs/

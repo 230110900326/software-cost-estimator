@@ -1,4 +1,4 @@
-name = "software-cost-estimator-web"
+name = "software-cost-estimator-gateway"
 compatibility_date = "2026-12-15"
 workers_dev = true
 

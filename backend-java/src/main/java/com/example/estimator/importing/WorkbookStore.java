@@ -26,8 +26,8 @@ public class WorkbookStore {
         String original = Path.of(upload.getOriginalFilename() == null ? "source.xlsx" : upload.getOriginalFilename())
                 .getFileName().toString();
         String suffix = original.substring(original.lastIndexOf('.') + 1).toLowerCase();
-        if (!suffix.equals("xlsx") && !suffix.equals("xlsm")) {
-            throw new IllegalArgumentException("仅支持 .xlsx 或 .xlsm 文件");
+        if (!suffix.equals("xlsx") && !suffix.equals("xlsm") && !suffix.equals("docx")) {
+            throw new IllegalArgumentException("仅支持 .xlsx、.xlsm 或 .docx 文件");
         }
         Files.createDirectories(root);
         String id = UUID.randomUUID().toString().replace("-", "");
@@ -39,7 +39,7 @@ public class WorkbookStore {
 
     public Path resolve(String id) {
         if (id == null || !ID_PATTERN.matcher(id).matches()) throw new IllegalArgumentException("上传文件不存在或已过期");
-        for (String suffix : new String[]{"xlsx", "xlsm"}) {
+        for (String suffix : new String[]{"xlsx", "xlsm", "docx"}) {
             Path candidate = root.resolve(id + "." + suffix).normalize();
             if (candidate.startsWith(root) && Files.isRegularFile(candidate)) return candidate;
         }

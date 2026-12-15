@@ -1,6 +1,7 @@
 package com.example.estimator.importing;
 
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -131,5 +132,51 @@ class WorkbookImportServiceTest {
         assertEquals(null, records.get(2).get("module_level_2"));
         assertEquals(null, records.get(2).get("module_level_3"));
         assertEquals(null, records.get(2).get("module_level_4"));
+    }
+
+    @Test
+    void selectsSoftwareInvestmentTableFromWordProposalAndMapsBusinessFields() throws Exception {
+        Path file = temporaryDirectory.resolve("proposal.docx");
+        try (var document = new XWPFDocument()) {
+            var unrelated = document.createTable(2, 2);
+            unrelated.getRow(0).getCell(0).setText("指标名称");
+            unrelated.getRow(0).getCell(1).setText("指标值");
+            unrelated.getRow(1).getCell(0).setText("并发用户");
+            unrelated.getRow(1).getCell(1).setText("500");
+
+            var table = document.createTable(4, 12);
+            String[] headers = {"序号", "系统", "子系统", "一级功能模块", "二级功能模块", "主要功能和性能", "单位", "单价（万元）",
+                    "数量", "总价（万元）", "建设性质", "部署位置"};
+            for (int column = 0; column < headers.length; column++) table.getRow(0).getCell(column).setText(headers[column]);
+            String[] first = {"1", "新房系统", "登记子系统", "申请模块", "保存申请", "填写并保存登记申请", "项", "0.3", "1", "0.3", "新建", "政务云"};
+            String[] second = {"2", "", "", "", "提交申请", "校验并提交登记申请", "项", "0.2", "1", "0.2", "新建", "政务云"};
+            for (int column = 0; column < first.length; column++) {
+                table.getRow(1).getCell(column).setText(first[column]);
+                table.getRow(2).getCell(column).setText(second[column]);
+            }
+            table.getRow(3).getCell(1).setText("合计");
+            for (int column = 2; column < headers.length; column++) table.getRow(3).getCell(column).setText("合计");
+            try (var output = java.nio.file.Files.newOutputStream(file)) { document.write(output); }
+        }
+
+        var service = new WorkbookImportService();
+        var preview = service.inspect(file, "proposal.docx");
+        var sheets = (java.util.List<Map<String, Object>>) preview.get("sheets");
+        assertEquals("Word表格 2", sheets.get(0).get("sheetName"));
+        assertEquals("项目建设软件投资总表", sheets.get(0).get("title"));
+        Map<String, Integer> suggestion = (Map<String, Integer>) sheets.get(0).get("suggestedMapping");
+        assertEquals(2, suggestion.get("system_name"));
+        assertEquals(5, suggestion.get("counting_item_name"));
+        assertEquals(6, suggestion.get("original_description"));
+        assertEquals(11, suggestion.get("modification_type"));
+
+        var records = service.extract(file, "Word表格 2", 1, suggestion);
+        assertEquals(2, records.size());
+        assertEquals("新房系统", records.get(1).get("system_name"));
+        assertEquals("登记子系统", records.get(1).get("subsystem_name"));
+        assertEquals("申请模块", records.get(1).get("module_level_1"));
+        assertEquals("提交申请", records.get(1).get("counting_item_name"));
+        assertEquals("NEW", records.get(1).get("modification_type"));
+        assertEquals("LOW", records.get(1).get("complexity_level"));
     }
 }

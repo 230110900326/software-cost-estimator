@@ -1,13 +1,13 @@
 server:
   port: 8081
-  servlet:
-    multipart:
-      max-file-size: 20MB
-      max-request-size: 21MB
 spring:
   application:
     name: software-cost-estimator
   jackson:
     default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
 app:
   upload-dir: ../data/uploads

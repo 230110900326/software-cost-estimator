@@ -40,7 +40,7 @@ const bulkField = ref('subsystemName')
 const bulkValue = ref('')
 
 const steps = [
-  ['上传工作簿', '读取 Excel 功能清单'],
+  ['上传资料', '读取 Excel 或 Word 功能清单'],
   ['识别字段', '确认表头与列映射'],
   ['核对与估算', '补全信息并检查层级'],
   ['生成报告', '导出造价评估文件'],
@@ -344,10 +344,10 @@ function formatNumber(value, digits = 2) {
         <section v-if="currentStep === 0" class="upload-view">
           <div class="page-intro"><div><h2>从功能清单开始</h2><p>你只需输入要建设的业务功能。类别、复杂度、复用度等结果由系统在最终报告中生成；缺失时复杂度与复用度默认“低”，类别默认 EI。</p></div><div class="intro-badges"><span><Layers :size="15" />层级自动继承</span><span><FileCheck2 :size="15" />字段自动映射</span><span><ShieldCheck :size="15" />完整报告自动生成</span></div></div>
           <div class="upload-card panel">
-            <input ref="fileInput" class="visually-hidden" type="file" accept=".xlsx,.xlsm" :disabled="staticPreview" @change="uploadFile($event.target.files[0])" />
+            <input ref="fileInput" class="visually-hidden" type="file" accept=".xlsx,.xlsm,.docx" :disabled="staticPreview" @change="uploadFile($event.target.files[0])" />
             <button class="dropzone" :class="{ dragging }" :disabled="busy || staticPreview" @click="fileInput?.click()" @dragenter.prevent="dragging = true" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop">
               <span class="upload-icon"><LoaderCircle v-if="busy" class="spin" :size="23" /><Upload v-else :size="23" /></span>
-              <div><strong>{{ staticPreview ? '静态预览：尚未连接后端' : busy ? '正在分析工作簿…' : dragging ? '松开鼠标，开始导入' : '点击选择工作簿，或拖拽文件到此处' }}</strong><span>{{ staticPreview ? '部署后端并配置接口地址后即可上传处理' : '支持 .xlsx、.xlsm，单个文件不超过 20 MB' }}</span></div>
+              <div><strong>{{ staticPreview ? '静态预览：尚未连接后端' : busy ? '正在分析资料…' : dragging ? '松开鼠标，开始导入' : '点击选择 Excel 或 Word 技术方案，也可拖拽到此处' }}</strong><span>{{ staticPreview ? '部署后端并配置接口地址后即可上传处理' : '支持 .xlsx、.xlsm 和 .docx，单个文件不超过 20 MB' }}</span></div>
               <span class="button secondary">{{ staticPreview ? '暂不可用' : '选择文件' }}</span>
             </button>
             <div class="upload-steps"><div><span>01</span><strong>自动读取</strong><small>定位有效工作表与表头行</small></div><div><span>02</span><strong>整理功能清单</strong><small>继承系统、子系统和功能模块</small></div><div><span>03</span><strong>生成评估报告</strong><small>写入 IFPUG 指标并扩展模板内容</small></div></div>
@@ -366,7 +366,7 @@ function formatNumber(value, digits = 2) {
           <div class="summary-cards"><div class="summary-card"><span>功能项</span><strong>{{ features.length }}</strong><small>从工作簿读取</small></div><div><span>已完整</span><strong>{{ completeCount }}</strong><small>完成度 {{ completionRate }}%</small></div><div :class="{ warning: issueCount }"><span>待补全</span><strong>{{ issueCount }}</strong><small>{{ issueCount ? '缺少层级或计数项名称' : '全部字段完整' }}</small></div><div><span>计入估算</span><strong>{{ includedCount }}</strong><small>系统自动排除 {{ autoExcludedCount }} 项</small></div></div>
 
           <div class="table-card panel">
-            <div class="table-toolbar"><div><h2>功能项清单</h2><span>展示 {{ reviewFeatures.length }} / {{ features.length }} 条</span></div><div class="search-box"><Search :size="15" /><input v-model="searchQuery" placeholder="搜索子系统、模块、计数项或行号" /></div><label class="button secondary add-file"><Upload :size="15" />更换文件<input type="file" accept=".xlsx,.xlsm" @change="uploadFile($event.target.files[0])" /></label></div>
+            <div class="table-toolbar"><div><h2>功能项清单</h2><span>展示 {{ reviewFeatures.length }} / {{ features.length }} 条</span></div><div class="search-box"><Search :size="15" /><input v-model="searchQuery" placeholder="搜索子系统、模块、计数项或行号" /></div><label class="button secondary add-file"><Upload :size="15" />更换文件<input type="file" accept=".xlsx,.xlsm,.docx" @change="uploadFile($event.target.files[0])" /></label></div>
             <div class="filter-bar"><div class="filter-tabs"><button v-for="[key, label] in filterOptions" :key="key" :class="{ active: reviewFilter === key }" @click="reviewFilter = key">{{ label }}<span>{{ filterCounts[key] }}</span></button></div><button v-if="issueCount" class="text-action" @click="selectAllIssues">选中全部待补项</button></div>
 
             <div v-if="selectedCount" class="batch-bar"><div><Filter :size="15" /><strong>已选择 {{ selectedCount }} 项</strong></div><select v-model="bulkField"><option v-for="[field, label] in fieldNames" :key="field" :value="field">{{ label }}</option></select><select v-if="bulkControl[1] !== 'text'" v-model="bulkValue"><option value="">{{ bulkControl[0] }}</option><option v-for="[value, text] in bulkControl[1]" :key="value" :value="value">{{ text }}</option></select><input v-else v-model="bulkValue" :placeholder="bulkControl[0]" /><button class="button primary small" :disabled="!bulkValue" @click="applyBulkValue">批量填写</button><button class="icon-button small" title="取消选择" @click="selection = new Set()"><span>取消</span></button></div>
