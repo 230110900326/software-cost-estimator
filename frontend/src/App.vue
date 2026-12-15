@@ -8,7 +8,8 @@ import {
 
 const apiBaseUrl = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 const localHost = ['localhost', '127.0.0.1'].includes(window.location.hostname)
-const staticPreview = !apiBaseUrl && !localHost
+const hostedWithTunnel = window.location.hostname === 'wangdada.site'
+const staticPreview = !apiBaseUrl && !localHost && !hostedWithTunnel
 function apiPath(path) {
   return `${apiBaseUrl}${path}`
 }

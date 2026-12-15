@@ -46,7 +46,9 @@ npm run dev
 
 ## Cloudflare Worker 静态入口
 
-`cloudflare/wrangler.toml` 将 Vue 构建产物发布为 Cloudflare Worker 静态资源，并绑定 `www.wangdada.site` 与 `wangdada.site/*`。更新页面时先执行 `npm run build`（位于 `frontend`），再在仓库根目录执行 `npx wrangler deploy -c cloudflare/wrangler.toml`。该入口与 GitHub Pages 一样只提供静态预览，完整功能仍需要部署 Spring Boot 后端。
+`cloudflare/wrangler.toml` 将 Vue 构建产物发布为 Cloudflare Worker 静态资源，并只接管根域首页、`/index.html`、`/assets/*` 和 `www.wangdada.site`。`www` 统一跳转到根域；根域 `/api/*` 由 `software-cost-estimator-api` 命名隧道转发到本机 Spring Boot `127.0.0.1:8081`。更新页面时先执行 `npm run build`（位于 `frontend`），再在仓库根目录执行 `npx wrangler deploy -c cloudflare/wrangler.toml`。
+
+当前公网后端依赖运行该项目的 Windows 电脑、Spring Boot 8081 端口和 Cloudflare Tunnel 连接器保持在线；Windows 启动文件夹已配置登录自启动。云端独立运行需要在后续接入免费或付费的 JVM 托管平台。
 
 ## 多人协作扩展点
 
