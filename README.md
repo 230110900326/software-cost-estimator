@@ -38,6 +38,10 @@ npm run dev
 
 在浏览器打开 Vite 显示的地址（默认 `http://127.0.0.1:5173`）。
 
+## GitHub Pages
+
+推送 `main` 分支后，GitHub Actions 会自动构建并发布 `frontend/dist` 到项目 Pages。Pages 只托管 Vue 静态页面；上传、字段识别、计算和 Excel 导出仍由 Spring Boot 后端提供，因此公网完整使用还需要部署后端并配置它的访问地址。
+
 ## 估算规则
 
 - UFP 权重和 45 格 US 矩阵沿用模板值。
