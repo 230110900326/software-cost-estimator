@@ -3,6 +3,10 @@ package com.example.estimator.api;
 import com.example.estimator.api.ApiDtos.CalculateRequest;
 import com.example.estimator.api.ApiDtos.ExportRequest;
 import com.example.estimator.api.ApiDtos.ExtractRequest;
+import com.example.estimator.collaboration.CollaborationContext;
+import com.example.estimator.collaboration.CollaborationPorts.AuditAction;
+import com.example.estimator.collaboration.CollaborationPorts.Permission;
+import com.example.estimator.collaboration.CollaborationPorts.ResourceType;
 import com.example.estimator.domain.EstimationEngine;
 import com.example.estimator.importing.WorkbookImportService;
 import com.example.estimator.importing.WorkbookStore;
@@ -37,12 +41,14 @@ public class EstimatorController {
     private final WorkbookImportService importService;
     private final EstimationEngine engine = new EstimationEngine();
     private final TemplateExportService exportService;
+    private final CollaborationContext collaboration;
 
     public EstimatorController(WorkbookStore workbookStore, WorkbookImportService importService,
-                               TemplateExportService exportService) {
+                               TemplateExportService exportService, CollaborationContext collaboration) {
         this.workbookStore = workbookStore;
         this.importService = importService;
         this.exportService = exportService;
+        this.collaboration = collaboration;
     }
 
     @GetMapping("/health")
@@ -66,8 +72,11 @@ public class EstimatorController {
     public Map<String, Object> upload(@RequestPart("file") MultipartFile file) throws Exception {
         WorkbookStore.StoredFile stored = workbookStore.save(file);
         try {
+            collaboration.require(Permission.EDIT, ResourceType.UPLOAD, stored.id());
             Map<String, Object> preview = new LinkedHashMap<>(importService.inspect(stored.path(), stored.originalName()));
             preview.put("uploadId", stored.id());
+            collaboration.record(AuditAction.UPLOAD_ACCEPTED, ResourceType.UPLOAD, stored.id(), null,
+                    Map.of("originalName", stored.originalName(), "sizeBytes", file.getSize()));
             return preview;
         } catch (Exception exception) {
             Files.deleteIfExists(stored.path());
@@ -78,14 +87,19 @@ public class EstimatorController {
     @PostMapping("/imports/{uploadId}/extract")
     public Map<String, Object> extract(@PathVariable String uploadId, @Valid @RequestBody ExtractRequest request)
             throws Exception {
+        collaboration.require(Permission.EDIT, ResourceType.UPLOAD, uploadId);
         List<Map<String, Object>> rows = importService.extract(
                 workbookStore.resolve(uploadId), request.sheetName(), request.headerRow(), request.mapping());
+        collaboration.record(AuditAction.FEATURES_EXTRACTED, ResourceType.UPLOAD, uploadId, null,
+                Map.of("sheetName", request.sheetName(), "rowCount", rows.size()));
         return Map.of("rows", rows, "count", rows.size());
     }
 
     @DeleteMapping("/imports/{uploadId}")
     public Map<String, String> deleteUpload(@PathVariable String uploadId) throws Exception {
+        collaboration.require(Permission.DELETE, ResourceType.UPLOAD, uploadId);
         workbookStore.delete(uploadId);
+        collaboration.record(AuditAction.UPLOAD_DELETED, ResourceType.UPLOAD, uploadId, null, Map.of());
         return Map.of("status", "deleted");
     }
 
@@ -94,15 +108,20 @@ public class EstimatorController {
         List<EstimationEngine.Feature> features = request.features().stream().map(ApiDtos.FeatureInput::toDomain).toList();
         EstimationEngine.Parameters parameters = request.parameters() == null
                 ? EstimationEngine.Parameters.defaults() : request.parameters().toDomain();
-        return "modification".equals(request.template())
+        EstimationEngine.Result result = "modification".equals(request.template())
                 ? engine.calculateModification(features, parameters)
                 : engine.calculate(features, parameters);
+        collaboration.record(AuditAction.ESTIMATE_CALCULATED, ResourceType.PROJECT_VERSION,
+                "calculation", null, Map.of("featureCount", features.size(), "template",
+                        request.template() == null ? "standard" : request.template()));
+        return result;
     }
 
     @PostMapping("/imports/{uploadId}/export")
     public ResponseEntity<byte[]> export(@PathVariable String uploadId, @Valid @RequestBody ExportRequest request)
             throws Exception {
         workbookStore.resolve(uploadId);
+        collaboration.require(Permission.GENERATE_REPORT, ResourceType.UPLOAD, uploadId);
         if (!request.template().equals("standard") && !request.template().equals("modification")) {
             throw new IllegalArgumentException("请选择有效的评估模板");
         }
@@ -113,6 +132,8 @@ public class EstimatorController {
                 ? engine.calculateModification(features, parameters)
                 : engine.calculate(features, parameters);
         byte[] content = exportService.write(request.template(), request.projectName(), request.features(), result, parameters);
+        collaboration.record(AuditAction.REPORT_GENERATED, ResourceType.REPORT, uploadId, null,
+                Map.of("featureCount", request.features().size(), "template", request.template()));
         String project = request.projectName() == null ? "" : request.projectName().replaceAll("[\\\\/:*?\"<>|]", "").trim();
         String filename = (project.isBlank() ? "软件造价评估" : project) + "-造价评估.xlsx";
         HttpHeaders headers = new HttpHeaders();
