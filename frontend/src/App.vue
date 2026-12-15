@@ -6,6 +6,12 @@ import {
   ShieldCheck, Trash2, Upload,
 } from 'lucide-vue-next'
 
+const apiBaseUrl = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+const staticPreview = !apiBaseUrl && window.location.hostname.endsWith('github.io')
+function apiPath(path) {
+  return `${apiBaseUrl}${path}`
+}
+
 const uploadId = ref('')
 const sourceName = ref('')
 const preview = ref(null)
@@ -118,8 +124,9 @@ const filterCounts = computed(() => Object.fromEntries(filterOptions.map(([key])
 }).length])))
 
 onMounted(async () => {
+  if (staticPreview) return
   try {
-    const response = await fetch('/api/v1/options')
+    const response = await fetch(apiPath('/api/v1/options'))
     if (!response.ok) throw new Error('参数读取失败')
     options.value = await response.json()
     productivity.value = options.value.productivityMedianHoursPerFp || 6.19
@@ -140,13 +147,13 @@ function handleDrop(event) {
   uploadFile(event.dataTransfer?.files?.[0])
 }
 async function uploadFile(file) {
-  if (!file) return
+  if (!file || staticPreview) return
   error.value = ''
   busy.value = true
   const form = new FormData()
   form.append('file', file)
   try {
-    const response = await fetch('/api/v1/imports/upload', { method: 'POST', body: form })
+    const response = await fetch(apiPath('/api/v1/imports/upload'), { method: 'POST', body: form })
     if (!response.ok) throw new Error(await readError(response))
     const data = await response.json()
     uploadId.value = data.uploadId
@@ -205,7 +212,7 @@ async function extractRows() {
     .filter(([, column]) => column !== '' && column !== null && column !== undefined)
     .map(([field, column]) => [field, Number(column)]))
   try {
-    const response = await fetch(`/api/v1/imports/${uploadId.value}/extract`, {
+    const response = await fetch(apiPath(`/api/v1/imports/${uploadId.value}/extract`), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sheetName: selectedSheetName.value, headerRow: Number(headerRow.value), mapping: mappedColumns }),
     })
@@ -257,10 +264,10 @@ async function calculateAndExport() {
   result.value = null
   const payload = makePayload()
   try {
-    const calculated = await fetch('/api/v1/estimates/calculate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    const calculated = await fetch(apiPath('/api/v1/estimates/calculate'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     if (!calculated.ok) throw new Error(await readError(calculated))
     result.value = await calculated.json()
-    const response = await fetch(`/api/v1/imports/${uploadId.value}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    const response = await fetch(apiPath(`/api/v1/imports/${uploadId.value}/export`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     if (!response.ok) throw new Error(await readError(response))
     const blob = await response.blob()
     const url = URL.createObjectURL(blob)
@@ -295,7 +302,7 @@ function applyBulkValue() {
   bulkValue.value = ''
 }
 async function resetWorkflow() {
-  if (uploadId.value) await fetch(`/api/v1/imports/${uploadId.value}`, { method: 'DELETE' }).catch(() => {})
+  if (uploadId.value) await fetch(apiPath(`/api/v1/imports/${uploadId.value}`), { method: 'DELETE' }).catch(() => {})
   uploadId.value = ''; sourceName.value = ''; preview.value = null; features.value = []; result.value = null; error.value = ''
   selection.value = new Set(); currentStep.value = 0
 }
@@ -320,19 +327,20 @@ function formatNumber(value, digits = 2) {
     </aside>
 
     <main class="main-area">
-      <header class="topbar"><div class="breadcrumb"><span>工作台</span><b>/</b><strong>{{ steps[Math.min(currentStep, 3)][0] }}</strong></div><div class="topbar-meta"><span class="status-dot"></span>服务正常<span></span>IFPUG 功能点法</div></header>
+      <header class="topbar"><div class="breadcrumb"><span>工作台</span><b>/</b><strong>{{ steps[Math.min(currentStep, 3)][0] }}</strong></div><div class="topbar-meta"><span class="status-dot" :class="{ preview: staticPreview }"></span>{{ staticPreview ? '静态界面预览' : '服务已连接' }}<span></span>IFPUG 功能点法</div></header>
       <div class="workspace">
         <div class="page-heading"><div><h1>{{ currentStep === 0 ? '新建造价评估' : currentStep === 1 ? '确认字段映射' : currentStep === 2 ? '核对功能项' : '评估报告' }}</h1><p>{{ currentStep === 0 ? '上传功能清单，完成字段识别、核对与报告导出。' : sourceName }}</p></div><button v-if="currentStep > 0" class="icon-button" title="重新开始" aria-label="重新开始" @click="resetWorkflow"><RotateCcw :size="17" /></button></div>
         <div v-if="error" class="alert" role="alert"><CircleAlert :size="18" /><span>{{ error }}</span></div>
+        <div v-if="staticPreview" class="preview-state"><CircleAlert :size="17" /><div><strong>当前是 GitHub Pages 静态预览</strong><span>页面未连接后端，不能上传或生成报告。部署 Spring Boot 并配置 VITE_API_BASE_URL 后即可启用完整功能。</span></div></div>
 
         <section v-if="currentStep === 0" class="upload-view">
           <div class="page-intro"><div><h2>从功能清单开始</h2><p>你只需输入要建设的业务功能。类别、复杂度、复用度等结果由系统在最终报告中生成；缺失时复杂度与复用度默认“低”，类别默认 EI。</p></div><div class="intro-badges"><span><Layers :size="15" />层级自动继承</span><span><FileCheck2 :size="15" />字段自动映射</span><span><ShieldCheck :size="15" />完整报告自动生成</span></div></div>
           <div class="upload-card panel">
-            <input ref="fileInput" class="visually-hidden" type="file" accept=".xlsx,.xlsm" @change="uploadFile($event.target.files[0])" />
-            <button class="dropzone" :class="{ dragging }" :disabled="busy" @click="fileInput?.click()" @dragenter.prevent="dragging = true" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop">
+            <input ref="fileInput" class="visually-hidden" type="file" accept=".xlsx,.xlsm" :disabled="staticPreview" @change="uploadFile($event.target.files[0])" />
+            <button class="dropzone" :class="{ dragging }" :disabled="busy || staticPreview" @click="fileInput?.click()" @dragenter.prevent="dragging = true" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="handleDrop">
               <span class="upload-icon"><LoaderCircle v-if="busy" class="spin" :size="23" /><Upload v-else :size="23" /></span>
-              <div><strong>{{ busy ? '正在分析工作簿…' : dragging ? '松开鼠标，开始导入' : '点击选择工作簿，或拖拽文件到此处' }}</strong><span>支持 .xlsx、.xlsm，单个文件不超过 20 MB</span></div>
-              <span class="button secondary">选择文件</span>
+              <div><strong>{{ staticPreview ? '静态预览：尚未连接后端' : busy ? '正在分析工作簿…' : dragging ? '松开鼠标，开始导入' : '点击选择工作簿，或拖拽文件到此处' }}</strong><span>{{ staticPreview ? '部署后端并配置接口地址后即可上传处理' : '支持 .xlsx、.xlsm，单个文件不超过 20 MB' }}</span></div>
+              <span class="button secondary">{{ staticPreview ? '暂不可用' : '选择文件' }}</span>
             </button>
             <div class="upload-steps"><div><span>01</span><strong>自动读取</strong><small>定位有效工作表与表头行</small></div><div><span>02</span><strong>整理功能清单</strong><small>继承系统、子系统和功能模块</small></div><div><span>03</span><strong>生成评估报告</strong><small>写入 IFPUG 指标并扩展模板内容</small></div></div>
           </div>
