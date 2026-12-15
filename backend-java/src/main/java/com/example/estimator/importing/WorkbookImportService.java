@@ -22,7 +22,7 @@ import java.util.Map;
 public class WorkbookImportService {
     private static final Map<String, List<String>> FIELDS = fields();
     private static final List<String> HIERARCHY_FIELDS = List.of(
-            "system_name", "subsystem_name", "module_level_1", "module_level_2");
+            "system_name", "subsystem_name", "module_level_1", "module_level_2", "module_level_3", "module_level_4");
     private final DataFormatter formatter = new DataFormatter();
     private final FeatureAnalyzer analyzer = new FeatureAnalyzer();
 
@@ -200,6 +200,8 @@ public class WorkbookImportService {
         result.put("subsystem_name", List.of("子系统"));
         result.put("module_level_1", List.of("一级功能模块", "一级模块"));
         result.put("module_level_2", List.of("二级功能模块", "二级模块"));
+        result.put("module_level_3", List.of("三级功能模块", "三级模块"));
+        result.put("module_level_4", List.of("四级功能模块", "四级模块"));
         result.put("original_description", List.of("功能项描述", "功能描述", "描述"));
         result.put("counting_item_name", List.of("功能点计数项名称", "计数项名称", "功能点名称"));
         result.put("function_category", List.of("类别", "功能类别"));

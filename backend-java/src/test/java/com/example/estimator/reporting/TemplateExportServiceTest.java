@@ -38,7 +38,10 @@ class TemplateExportServiceTest {
             assertEquals("低", details.getRow(5).getCell(9).getStringCellValue());
             assertEquals("合计", details.getRow(167).getCell(0).getStringCellValue());
             assertEquals(4, details.getRow(167).getCell(8).getNumericCellValue());
-            assertFalse(details.getRow(4).getLastCellNum() > 14);
+            assertEquals("三级功能模块", details.getRow(4).getCell(14).getStringCellValue());
+            assertEquals("四级功能模块", details.getRow(4).getCell(15).getStringCellValue());
+            assertEquals("三级模块A", details.getRow(5).getCell(14).getStringCellValue());
+            assertEquals("四级模块B", details.getRow(5).getCell(15).getStringCellValue());
             assertEquals("规模估算!L168", workbook.getSheet("开发费用估算").getRow(0).getCell(2).getCellFormula());
             assertPreservedOutsideDetails(original, workbook);
         }
@@ -62,7 +65,11 @@ class TemplateExportServiceTest {
             assertTrue(details.getRow(5).getCell(10).getCellFormula().contains("H6"));
             assertTrue(details.getRow(5).getCell(10).getCellFormula().contains("I6"));
             assertTrue(details.getRow(5).getCell(10).getCellFormula().contains("J6"));
-            for (int column = 0; column < 13; column++) {
+            assertEquals("三级功能模块", details.getRow(4).getCell(13).getStringCellValue());
+            assertEquals("四级功能模块", details.getRow(4).getCell(14).getStringCellValue());
+            assertEquals("", details.getRow(5).getCell(13).toString());
+            assertEquals("", details.getRow(5).getCell(14).toString());
+            for (int column = 0; column < 15; column++) {
                 assertFalse("复杂程度".equals(details.getRow(4).getCell(column).toString()));
             }
             assertEquals("规模估算!K249", workbook.getSheet("开发费用估算").getRow(0).getCell(2).getCellFormula());
@@ -132,6 +139,6 @@ class TemplateExportServiceTest {
 
     private FeatureInput feature(String id) {
         return new FeatureInput(id, "系统", "子系统", "一级", "二级", "功能描述", "计数项", "EI",
-                "LOW", "HIGH", "说明", BigDecimal.ONE, null, null, true);
+                "LOW", "HIGH", "说明", BigDecimal.ONE, null, null, true, null, "三级模块A", "四级模块B");
     }
 }

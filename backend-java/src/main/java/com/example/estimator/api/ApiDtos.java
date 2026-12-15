@@ -29,14 +29,25 @@ public final class ApiDtos {
             BigDecimal ufpOverride,
             BigDecimal usOverride,
             Boolean included,
-            String modificationType) {
+            String modificationType,
+            String moduleLevel3,
+            String moduleLevel4) {
         public FeatureInput(String id, String systemName, String subsystemName, String moduleLevel1,
                             String moduleLevel2, String originalDescription, String countingItemName,
                             String functionCategory, String complexityLevel, String reuseLevel, String remark,
                             BigDecimal quantity, BigDecimal ufpOverride, BigDecimal usOverride, Boolean included) {
             this(id, systemName, subsystemName, moduleLevel1, moduleLevel2, originalDescription,
                     countingItemName, functionCategory, complexityLevel, reuseLevel, remark,
-                    quantity, ufpOverride, usOverride, included, null);
+                    quantity, ufpOverride, usOverride, included, null, null, null);
+        }
+        public FeatureInput(String id, String systemName, String subsystemName, String moduleLevel1,
+                            String moduleLevel2, String originalDescription, String countingItemName,
+                            String functionCategory, String complexityLevel, String reuseLevel, String remark,
+                            BigDecimal quantity, BigDecimal ufpOverride, BigDecimal usOverride, Boolean included,
+                            String modificationType) {
+            this(id, systemName, subsystemName, moduleLevel1, moduleLevel2, originalDescription,
+                    countingItemName, functionCategory, complexityLevel, reuseLevel, remark,
+                    quantity, ufpOverride, usOverride, included, modificationType, null, null);
         }
         public EstimationEngine.Feature toDomain() {
             return new EstimationEngine.Feature(

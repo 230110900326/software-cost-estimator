@@ -55,12 +55,12 @@ public class TemplateExportService {
     private byte[] writeStandard(String projectName, List<FeatureInput> features,
                                  EstimationEngine.Result result) throws Exception {
         return writeWorkbook("templates/standard-template.xlsx", projectName, features, result,
-                new TemplateShape(14, 5, 162, 166, 167, 7, List.of(1, 2, 3, 4), false));
+                new TemplateShape(16, 14, 5, 162, 166, 167, List.of(1, 2, 3, 4, 14, 15), false));
     }
 
     private byte[] writeModification(String projectName, List<FeatureInput> features) throws Exception {
         return writeWorkbook("templates/modification-template.xlsx", projectName, features, null,
-                new TemplateShape(13, 5, 243, 246, 248, 6, List.of(1, 2, 3), true));
+                new TemplateShape(15, 13, 5, 243, 246, 248, List.of(1, 2, 3, 13, 14), true));
     }
 
     private byte[] writeWorkbook(String resourceName, String projectName, List<FeatureInput> features,
@@ -77,15 +77,25 @@ public class TemplateExportService {
             CellStyle[] dataStyles = styles(dataPrototype, shape.columns());
             CellStyle[] totalStyles = styles(totalPrototype, shape.columns());
             CellStyle[] headerStyles = styles(main.getRow(4), shape.columns());
+            for (int column = shape.templateColumns(); column < shape.columns(); column++) {
+                dataStyles[column] = dataStyles[shape.templateColumns() - 1];
+                totalStyles[column] = totalStyles[shape.templateColumns() - 1];
+                headerStyles[column] = headerStyles[shape.templateColumns() - 1];
+            }
             String[] headers = new String[shape.columns()];
             FormulaPrototype[] dataFormulas = new FormulaPrototype[shape.columns()];
-            for (int column = 0; column < shape.columns(); column++) {
+            for (int column = 0; column < shape.templateColumns(); column++) {
                 Cell cell = main.getRow(4).getCell(column);
                 headers[column] = cell == null ? "" : cell.toString();
             }
+            if (shape.columns() - shape.templateColumns() >= 2) {
+                headers[shape.templateColumns()] = "三级功能模块";
+                headers[shape.templateColumns() + 1] = "四级功能模块";
+            }
             int[] widths = new int[shape.columns()];
-            for (int column = 0; column < shape.columns(); column++) widths[column] = main.getColumnWidth(column);
-            for (int column = 0; column < shape.columns(); column++) {
+            for (int column = 0; column < shape.templateColumns(); column++) widths[column] = main.getColumnWidth(column);
+            for (int column = shape.templateColumns(); column < shape.columns(); column++) widths[column] = widths[shape.templateColumns() - 1];
+            for (int column = 0; column < shape.templateColumns(); column++) {
                 for (int rowIndex = shape.dataPrototypeRow(); rowIndex >= 5; rowIndex--) {
                     Row candidate = main.getRow(rowIndex);
                     Cell cell = candidate == null ? null : candidate.getCell(column);
@@ -99,6 +109,12 @@ public class TemplateExportService {
             short totalHeight = totalPrototype.getHeight();
 
             removeDataRowsAndMerges(main);
+            for (int column = shape.templateColumns(); column < shape.columns(); column++) {
+                Cell headerCell = main.getRow(4).getCell(column, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
+                headerCell.setCellStyle(headerStyles[column]);
+                headerCell.setCellValue(headers[column]);
+                main.setColumnWidth(column, widths[column]);
+            }
             List<List<FeatureInput>> batches = partition(features, shape.capacity());
             Map<String, EstimationEngine.ItemResult> calculated = new HashMap<>();
             if (result != null) result.itemResults().forEach(item -> calculated.put(item.id(), item));
@@ -122,9 +138,9 @@ public class TemplateExportService {
                     styleRow(row, shape.columns(), dataStyles);
                     FeatureInput feature = rows.get(offset);
                     if (shape.usesModificationFormulas()) {
-                        writeModificationRow(row, feature, dataFormulas);
+                        writeModificationRow(row, feature, dataFormulas, shape.templateColumns());
                     } else {
-                        writeStandardRow(row, startIndex + offset, feature, calculated.get(feature.id()));
+                        writeStandardRow(row, startIndex + offset, feature, calculated.get(feature.id()), shape.templateColumns());
                     }
                 }
                 mergeHierarchy(sheet, 5, rows.size(), shape.mergeColumns());
@@ -159,7 +175,7 @@ public class TemplateExportService {
         }
     }
 
-    private void writeStandardRow(Row row, int index, FeatureInput feature, EstimationEngine.ItemResult item) {
+    private void writeStandardRow(Row row, int index, FeatureInput feature, EstimationEngine.ItemResult item, int extraColumns) {
         set(row, 0, index + 1);
         set(row, 1, safe(feature.systemName()));
         set(row, 2, safe(feature.subsystemName()));
@@ -185,9 +201,11 @@ public class TemplateExportService {
             note = "不计入功能点";
         }
         set(row, 13, note);
+        set(row, extraColumns, safe(feature.moduleLevel3()));
+        set(row, extraColumns + 1, safe(feature.moduleLevel4()));
     }
 
-    private void writeModificationRow(Row row, FeatureInput feature, FormulaPrototype[] formulas) {
+    private void writeModificationRow(Row row, FeatureInput feature, FormulaPrototype[] formulas, int extraColumns) {
         int targetExcelRow = row.getRowNum() + 1;
         set(row, 0, targetExcelRow - 5);
         set(row, 1, safe(feature.subsystemName()));
@@ -203,6 +221,8 @@ public class TemplateExportService {
         setFormula(row, 11, shiftedFormula(formulas, 11, targetExcelRow));
         String note = feature.included() != null && !feature.included() ? "不计入功能点" : safe(feature.remark());
         set(row, 12, note);
+        set(row, extraColumns, safe(feature.moduleLevel3()));
+        set(row, extraColumns + 1, safe(feature.moduleLevel4()));
     }
 
     private String shiftedFormula(FormulaPrototype[] formulas, int column, int targetExcelRow) {
@@ -366,8 +386,8 @@ public class TemplateExportService {
         return choices;
     }
 
-    private record TemplateShape(int columns, int firstDataRow, int capacity, int dataPrototypeRow,
-                                 int totalRow, int categoryColumn, List<Integer> mergeColumns,
+    private record TemplateShape(int columns, int templateColumns, int firstDataRow, int capacity, int dataPrototypeRow,
+                                 int totalRow, List<Integer> mergeColumns,
                                  boolean usesModificationFormulas) {}
     private record FormulaPrototype(int sourceExcelRow, String formula) {}
 }

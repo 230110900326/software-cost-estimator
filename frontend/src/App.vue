@@ -46,22 +46,26 @@ const steps = [
 ]
 const mappingFields = [
   ['system_name', '系统'], ['subsystem_name', '子系统'], ['module_level_1', '一级功能模块'],
-  ['module_level_2', '二级功能模块'], ['original_description', '功能描述'],
+  ['module_level_2', '二级功能模块'], ['module_level_3', '三级功能模块'], ['module_level_4', '四级功能模块'],
+  ['original_description', '功能描述'],
   ['counting_item_name', '计数项名称'], ['function_category', '功能类别'],
   ['complexity_level', '复杂度'], ['reuse_level', '复用度'], ['remark', '备注'],
   ['modification_type', '修改类型'],
 ]
-const hierarchyFields = ['systemName', 'subsystemName', 'moduleLevel1', 'moduleLevel2']
+const hierarchyFields = ['systemName', 'subsystemName', 'moduleLevel1', 'moduleLevel2', 'moduleLevel3', 'moduleLevel4']
 const hierarchyNames = {
   systemName: '系统', subsystemName: '子系统', moduleLevel1: '一级功能模块', moduleLevel2: '二级功能模块',
+  moduleLevel3: '三级功能模块', moduleLevel4: '四级功能模块',
 }
 const fieldNames = {
   countingItemName: '计数项名称', systemName: '系统', subsystemName: '子系统', moduleLevel1: '一级功能模块', moduleLevel2: '二级功能模块',
+  moduleLevel3: '三级功能模块', moduleLevel4: '四级功能模块',
   modificationType: '修改类型',
 }
 const bulkChoices = {
   systemName: ['输入系统名称', 'text'],
   subsystemName: ['输入子系统名称', 'text'], moduleLevel1: ['输入一级功能模块', 'text'], moduleLevel2: ['输入二级功能模块', 'text'],
+  moduleLevel3: ['输入三级功能模块', 'text'], moduleLevel4: ['输入四级功能模块', 'text'],
   countingItemName: ['输入计数项名称', 'text'],
   modificationType: ['选择修改类型', [['NEW', '新增'], ['MODIFIED', '修改'], ['DELETED', '删除']]],
 }
@@ -95,7 +99,8 @@ function matchesFilter(feature) {
 }
 function matchesSearch(feature) {
   const query = searchQuery.value.trim().toLowerCase()
-  return !query || [feature.sourceRow, feature.subsystemName, feature.moduleLevel1, feature.moduleLevel2, feature.modificationType,
+  return !query || [feature.sourceRow, feature.subsystemName, feature.moduleLevel1, feature.moduleLevel2,
+    feature.moduleLevel3, feature.moduleLevel4, feature.modificationType,
     feature.countingItemName, feature.originalDescription, feature.remark].some((value) => String(value || '').toLowerCase().includes(query))
 }
 
@@ -225,6 +230,7 @@ async function extractRows() {
         id: `row-${row.source_row}-${index}`, sourceRow: row.source_row,
         systemName: row.system_name || '', subsystemName: row.subsystem_name || '',
         moduleLevel1: row.module_level_1 || '', moduleLevel2: row.module_level_2 || '',
+        moduleLevel3: row.module_level_3 || '', moduleLevel4: row.module_level_4 || '',
         originalDescription: row.original_description || '', countingItemName: row.counting_item_name || '',
         functionCategory: normalizeCategory(row.function_category), complexityLevel: normalizeLevel(row.complexity_level),
         reuseLevel: normalizeLevel(row.reuse_level), modificationType: normalizeModification(row.modification_type),
@@ -245,6 +251,7 @@ function makePayload() {
     features: features.value.map((feature) => ({
       id: feature.id, systemName: feature.systemName, subsystemName: feature.subsystemName,
       moduleLevel1: feature.moduleLevel1, moduleLevel2: feature.moduleLevel2,
+      moduleLevel3: feature.moduleLevel3, moduleLevel4: feature.moduleLevel4,
       originalDescription: feature.originalDescription, countingItemName: feature.countingItemName,
       functionCategory: feature.functionCategory, complexityLevel: feature.complexityLevel,
       reuseLevel: feature.reuseLevel, remark: feature.remark, quantity: feature.quantity, included: feature.included,
@@ -348,7 +355,7 @@ function formatNumber(value, digits = 2) {
 
         <section v-else-if="currentStep === 1" class="panel mapping-panel">
           <div class="panel-title"><div><h2>字段映射</h2><p>已根据表头自动匹配，可修改任意字段对应的列。</p></div><div class="recognition-badge"><CheckCircle2 :size="15" />已自动识别 {{ autoMappedCount }} 个字段</div></div>
-          <div class="mapping-controls"><label class="field"><span>工作表</span><select v-model="selectedSheetName"><option v-for="item in preview?.sheets" :key="item.sheetName" :value="item.sheetName">{{ item.sheetName }} · {{ item.maxRow }} 行</option></select></label><label class="field short-field"><span>表头行</span><input v-model.number="headerRow" type="number" min="1" max="1000" /></label><div class="mapping-progress"><strong>{{ mappedCount }}<small>/ 11</small></strong><span>已映射字段</span></div></div>
+          <div class="mapping-controls"><label class="field"><span>工作表</span><select v-model="selectedSheetName"><option v-for="item in preview?.sheets" :key="item.sheetName" :value="item.sheetName">{{ item.sheetName }} · {{ item.maxRow }} 行</option></select></label><label class="field short-field"><span>表头行</span><input v-model.number="headerRow" type="number" min="1" max="1000" /></label><div class="mapping-progress"><strong>{{ mappedCount }}<small>/ 13</small></strong><span>已映射字段</span></div></div>
           <div class="mapping-list"><label v-for="([field, label], index) in mappingFields" :key="field" class="mapping-row" :class="{ recognized: mapping[field] }"><span class="mapping-field"><small>{{ String(index + 1).padStart(2, '0') }}</small>{{ label }}</span><select v-model.number="mapping[field]"><option :value="null">不映射此字段</option><option v-for="(header, columnIndex) in sheet?.headers || []" :key="columnIndex" :value="columnIndex + 1">{{ String.fromCharCode(65 + columnIndex) }} · {{ header || `第 ${columnIndex + 1} 列` }}</option></select><span v-if="mapping[field]" class="mapped-check"><Check :size="12" />已匹配</span><span v-else class="mapped-empty">未映射</span></label></div>
           <div v-if="sheet?.sampleRows?.length" class="sample-strip"><span class="sample-label">数据预览</span><span v-for="(cell, index) in sheet.sampleRows[0].slice(0, 8)" :key="index" class="sample-cell">{{ cell || '—' }}</span></div>
           <div class="panel-actions"><button class="button secondary" @click="currentStep = 0"><ArrowLeft :size="16" />重新上传</button><button class="button primary" :disabled="busy || !sheet || !mappedCount" @click="extractRows"><LoaderCircle v-if="busy" class="spin" :size="16" />{{ busy ? '正在读取…' : '读取并自动补全' }}<ArrowRight v-if="!busy" :size="16" /></button></div>
@@ -364,9 +371,9 @@ function formatNumber(value, digits = 2) {
             <div v-if="selectedCount" class="batch-bar"><div><Filter :size="15" /><strong>已选择 {{ selectedCount }} 项</strong></div><select v-model="bulkField"><option v-for="[field, label] in fieldNames" :key="field" :value="field">{{ label }}</option></select><select v-if="bulkControl[1] !== 'text'" v-model="bulkValue"><option value="">{{ bulkControl[0] }}</option><option v-for="[value, text] in bulkControl[1]" :key="value" :value="value">{{ text }}</option></select><input v-else v-model="bulkValue" :placeholder="bulkControl[0]" /><button class="button primary small" :disabled="!bulkValue" @click="applyBulkValue">批量填写</button><button class="icon-button small" title="取消选择" @click="selection = new Set()"><span>取消</span></button></div>
             <div v-else-if="issueCount" class="inline-warning"><CircleAlert :size="15" /><span>{{ issueCount }} 条纳入项缺少层级字段或计数项名称。</span></div>
 
-            <div class="table-wrap"><table><thead><tr><th class="select-col"><input type="checkbox" :checked="allVisibleSelected" aria-label="选择当前全部行" @change="toggleVisibleSelection" /></th><th class="number-col">行号</th><th class="include-col">计入</th><th>系统</th><th>子系统</th><th>一级功能模块</th><th>二级功能模块</th><th>计数项名称</th><th class="description-col">功能描述</th><th>修改类型</th><th class="remark-col">备注</th></tr></thead><tbody>
-              <tr v-for="feature in reviewFeatures" :key="feature.id" :class="{ excluded: !feature.included, selected: selection.has(feature.id), 'has-issue': feature.included && missingFields(feature).length }"><td><input type="checkbox" :checked="selection.has(feature.id)" :aria-label="`选择第 ${feature.sourceRow} 行`" @change="toggleSelected(feature.id)" /></td><td><span class="row-number">{{ feature.sourceRow }}</span><small v-if="feature.autoExcluded" class="exclude-tag" :title="feature.exclusionReason">排除</small></td><td><input v-model="feature.included" type="checkbox" :disabled="feature.autoExcluded" :title="feature.autoExcluded ? feature.exclusionReason : ''" :aria-label="`计入第 ${feature.sourceRow} 行`" /></td><td><input v-model.trim="feature.systemName" class="cell-input" :class="{ missing: feature.included && !feature.systemName }" placeholder="填写系统" /></td><td><input v-model.trim="feature.subsystemName" class="cell-input" :class="{ missing: feature.included && !feature.subsystemName }" placeholder="填写子系统" /></td><td><input v-model.trim="feature.moduleLevel1" class="cell-input" :class="{ missing: feature.included && !feature.moduleLevel1 }" placeholder="一级模块" /></td><td><input v-model.trim="feature.moduleLevel2" class="cell-input" :class="{ missing: feature.included && !feature.moduleLevel2 }" placeholder="二级模块" /></td><td><input v-model.trim="feature.countingItemName" class="cell-input" :class="{ missing: feature.included && !feature.countingItemName }" placeholder="填写计数项" /></td><td><textarea v-model="feature.originalDescription" class="cell-input description-input" rows="2" /></td><td><select v-model="feature.modificationType" class="cell-select"><option value="NEW">新增</option><option value="MODIFIED">修改</option><option value="DELETED">删除</option></select></td><td><input v-model="feature.remark" class="cell-input" :title="feature.exclusionReason || ''" placeholder="—" /></td></tr>
-              <tr v-if="!reviewFeatures.length"><td colspan="11" class="empty-state">当前条件下没有功能项，请调整筛选或搜索内容。</td></tr>
+            <div class="table-wrap"><table><thead><tr><th class="select-col"><input type="checkbox" :checked="allVisibleSelected" aria-label="选择当前全部行" @change="toggleVisibleSelection" /></th><th class="number-col">行号</th><th class="include-col">计入</th><th>系统</th><th>子系统</th><th>一级模块</th><th>二级模块</th><th>三级模块</th><th>四级模块</th><th>计数项名称</th><th class="description-col">功能描述</th><th>修改类型</th><th class="remark-col">备注</th></tr></thead><tbody>
+              <tr v-for="feature in reviewFeatures" :key="feature.id" :class="{ excluded: !feature.included, selected: selection.has(feature.id), 'has-issue': feature.included && missingFields(feature).length }"><td><input type="checkbox" :checked="selection.has(feature.id)" :aria-label="`选择第 ${feature.sourceRow} 行`" @change="toggleSelected(feature.id)" /></td><td><span class="row-number">{{ feature.sourceRow }}</span><small v-if="feature.autoExcluded" class="exclude-tag" :title="feature.exclusionReason">排除</small></td><td><input v-model="feature.included" type="checkbox" :disabled="feature.autoExcluded" :title="feature.autoExcluded ? feature.exclusionReason : ''" :aria-label="`计入第 ${feature.sourceRow} 行`" /></td><td><input v-model.trim="feature.systemName" class="cell-input" :class="{ missing: feature.included && !feature.systemName }" placeholder="填写系统" /></td><td><input v-model.trim="feature.subsystemName" class="cell-input" :class="{ missing: feature.included && !feature.subsystemName }" placeholder="填写子系统" /></td><td><input v-model.trim="feature.moduleLevel1" class="cell-input" :class="{ missing: feature.included && !feature.moduleLevel1 }" placeholder="一级模块" /></td><td><input v-model.trim="feature.moduleLevel2" class="cell-input" :class="{ missing: feature.included && !feature.moduleLevel2 }" placeholder="二级模块" /></td><td><input v-model.trim="feature.moduleLevel3" class="cell-input" placeholder="三级模块（可空）" /></td><td><input v-model.trim="feature.moduleLevel4" class="cell-input" placeholder="四级模块（可空）" /></td><td><input v-model.trim="feature.countingItemName" class="cell-input" :class="{ missing: feature.included && !feature.countingItemName }" placeholder="填写计数项" /></td><td><textarea v-model="feature.originalDescription" class="cell-input description-input" rows="2" /></td><td><select v-model="feature.modificationType" class="cell-select"><option value="NEW">新增</option><option value="MODIFIED">修改</option><option value="DELETED">删除</option></select></td><td><input v-model="feature.remark" class="cell-input" :title="feature.exclusionReason || ''" placeholder="—" /></td></tr>
+              <tr v-if="!reviewFeatures.length"><td colspan="13" class="empty-state">当前条件下没有功能项，请调整筛选或搜索内容。</td></tr>
             </tbody></table></div><div class="table-footer">此表只展示输入的业务功能清单。类别、UFP、复杂度、复用度、US 与金额将在生成报告时由系统写入 Excel 模板。</div>
           </div>
 

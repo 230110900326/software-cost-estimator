@@ -91,20 +91,24 @@ class WorkbookImportServiceTest {
             header.createCell(1).setCellValue("子系统");
             header.createCell(2).setCellValue("一级模块");
             header.createCell(3).setCellValue("二级模块");
-            header.createCell(4).setCellValue("功能描述");
+            header.createCell(4).setCellValue("三级模块");
+            header.createCell(5).setCellValue("四级模块");
+            header.createCell(6).setCellValue("功能描述");
             var first = sheet.createRow(1);
             first.createCell(0).setCellValue("新房系统");
             first.createCell(1).setCellValue("登记子系统");
             first.createCell(2).setCellValue("申请模块");
             first.createCell(3).setCellValue("填写申请");
-            first.createCell(4).setCellValue("保存申请");
+            first.createCell(4).setCellValue("三级A");
+            first.createCell(5).setCellValue("四级A");
+            first.createCell(6).setCellValue("保存申请");
             var continuation = sheet.createRow(2);
-            continuation.createCell(4).setCellValue("提交申请");
+            continuation.createCell(6).setCellValue("提交申请");
             var newBranch = sheet.createRow(3);
             newBranch.createCell(0).setCellValue("新房系统");
             newBranch.createCell(1).setCellValue("审核子系统");
             newBranch.createCell(2).setCellValue("审核模块");
-            newBranch.createCell(4).setCellValue("审核申请");
+            newBranch.createCell(6).setCellValue("审核申请");
             workbook.write(java.nio.file.Files.newOutputStream(file));
         }
 
@@ -113,13 +117,19 @@ class WorkbookImportServiceTest {
         mapping.put("subsystem_name", 2);
         mapping.put("module_level_1", 3);
         mapping.put("module_level_2", 4);
-        mapping.put("original_description", 5);
+        mapping.put("module_level_3", 5);
+        mapping.put("module_level_4", 6);
+        mapping.put("original_description", 7);
         var records = new WorkbookImportService().extract(file, "功能清单", 1, mapping);
 
         assertEquals("登记子系统", records.get(1).get("subsystem_name"));
         assertEquals("申请模块", records.get(1).get("module_level_1"));
         assertEquals("填写申请", records.get(1).get("module_level_2"));
+        assertEquals("三级A", records.get(1).get("module_level_3"));
+        assertEquals("四级A", records.get(1).get("module_level_4"));
         assertEquals("审核模块", records.get(2).get("module_level_1"));
         assertEquals(null, records.get(2).get("module_level_2"));
+        assertEquals(null, records.get(2).get("module_level_3"));
+        assertEquals(null, records.get(2).get("module_level_4"));
     }
 }

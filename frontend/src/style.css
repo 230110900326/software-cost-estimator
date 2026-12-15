@@ -175,7 +175,7 @@ h1, h2, h3, p { margin: 0; }
 .batch-bar .icon-button.small { width: auto; height: 30px; padding: 0 8px; color: #546176; background: transparent; border-color: transparent; font-size: 9px; }
 .inline-warning { min-height: 39px; display: flex; align-items: center; gap: 7px; padding: 8px 14px; color: var(--warning); background: var(--warning-soft); border-bottom: 1px solid #f0dcba; font-size: 10px; }
 .table-wrap { overflow: auto; max-height: 535px; }
-table { width: 100%; min-width: 1465px; border-collapse: collapse; table-layout: fixed; }
+table { width: 100%; min-width: 1796px; border-collapse: collapse; table-layout: fixed; }
 thead { position: sticky; top: 0; z-index: 2; }
 th { height: 37px; padding: 0 8px; color: #667085; background: #f8f9fb; border-bottom: 1px solid var(--line); text-align: left; font-size: 9px; font-weight: 650; letter-spacing: .01em; }
 td { height: 55px; padding: 5px 7px; border-bottom: 1px solid #edf0f3; background: #fff; }
@@ -187,10 +187,12 @@ th:nth-child(4), td:nth-child(4) { width: 160px; }
 th:nth-child(5), td:nth-child(5) { width: 155px; }
 th:nth-child(6), td:nth-child(6) { width: 155px; }
 th:nth-child(7), td:nth-child(7) { width: 155px; }
-th:nth-child(8), td:nth-child(8) { width: 180px; }
-th:nth-child(9), td:nth-child(9) { width: 290px; }
-th:nth-child(10), td:nth-child(10) { width: 95px; }
-th:nth-child(11), td:nth-child(11) { width: 165px; }
+th:nth-child(8), td:nth-child(8) { width: 145px; }
+th:nth-child(9), td:nth-child(9) { width: 145px; }
+th:nth-child(10), td:nth-child(10) { width: 180px; }
+th:nth-child(11), td:nth-child(11) { width: 290px; }
+th:nth-child(12), td:nth-child(12) { width: 95px; }
+th:nth-child(13), td:nth-child(13) { width: 165px; }
 th input, td input[type="checkbox"] { accent-color: var(--primary); }
 .row-number { color: var(--muted-light); font-size: 9px; font-variant-numeric: tabular-nums; }
 .exclude-tag { display: block; width: fit-content; margin: 3px auto 0; padding: 1px 4px; color: #7a5b28; background: #fff1d9; border-radius: 3px; font-size: 7px; }
