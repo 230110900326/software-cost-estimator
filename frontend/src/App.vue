@@ -7,7 +7,8 @@ import {
 } from 'lucide-vue-next'
 
 const apiBaseUrl = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
-const staticPreview = !apiBaseUrl && window.location.hostname.endsWith('github.io')
+const localHost = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+const staticPreview = !apiBaseUrl && !localHost
 function apiPath(path) {
   return `${apiBaseUrl}${path}`
 }
@@ -338,7 +339,7 @@ function formatNumber(value, digits = 2) {
       <div class="workspace">
         <div class="page-heading"><div><h1>{{ currentStep === 0 ? '新建造价评估' : currentStep === 1 ? '确认字段映射' : currentStep === 2 ? '核对功能项' : '评估报告' }}</h1><p>{{ currentStep === 0 ? '上传功能清单，完成字段识别、核对与报告导出。' : sourceName }}</p></div><button v-if="currentStep > 0" class="icon-button" title="重新开始" aria-label="重新开始" @click="resetWorkflow"><RotateCcw :size="17" /></button></div>
         <div v-if="error" class="alert" role="alert"><CircleAlert :size="18" /><span>{{ error }}</span></div>
-        <div v-if="staticPreview" class="preview-state"><CircleAlert :size="17" /><div><strong>当前是 GitHub Pages 静态预览</strong><span>页面未连接后端，不能上传或生成报告。部署 Spring Boot 并配置 VITE_API_BASE_URL 后即可启用完整功能。</span></div></div>
+        <div v-if="staticPreview" class="preview-state"><CircleAlert :size="17" /><div><strong>当前是静态界面预览</strong><span>页面未连接 Spring Boot 后端，不能上传或生成报告。部署后端并配置 VITE_API_BASE_URL 后即可启用完整功能。</span></div></div>
 
         <section v-if="currentStep === 0" class="upload-view">
           <div class="page-intro"><div><h2>从功能清单开始</h2><p>你只需输入要建设的业务功能。类别、复杂度、复用度等结果由系统在最终报告中生成；缺失时复杂度与复用度默认“低”，类别默认 EI。</p></div><div class="intro-badges"><span><Layers :size="15" />层级自动继承</span><span><FileCheck2 :size="15" />字段自动映射</span><span><ShieldCheck :size="15" />完整报告自动生成</span></div></div>

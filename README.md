@@ -42,6 +42,10 @@ npm run dev
 
 推送 `main` 分支后，GitHub Actions 会自动构建并发布 `frontend/dist` 到项目 Pages。Pages 只托管 Vue 静态页面；上传、字段识别、计算和 Excel 导出仍由 Spring Boot 后端提供，因此公网完整使用还需要部署后端并配置它的访问地址。
 
+## Cloudflare Worker 静态入口
+
+`cloudflare/wrangler.toml` 将 Vue 构建产物发布为 Cloudflare Worker 静态资源，并绑定 `www.wangdada.site` 与 `wangdada.site/*`。更新页面时先执行 `npm run build`（位于 `frontend`），再在仓库根目录执行 `npx wrangler deploy -c cloudflare/wrangler.toml`。该入口与 GitHub Pages 一样只提供静态预览，完整功能仍需要部署 Spring Boot 后端。
+
 ## 多人协作扩展点
 
 当前 V1 采用本地单用户模式，不要求登录，也不依赖数据库。后端已经预留独立于业务计算的协作端口：身份上下文、权限策略、项目、项目版本、项目成员、文件记录和审计日志。上传、字段提取、计算、报告生成和删除操作均通过统一上下文记录审计事件。

@@ -1,0 +1,12 @@
+name = "software-cost-estimator-web"
+compatibility_date = "2026-12-15"
+workers_dev = true
+
+routes = [
+  { pattern = "www.wangdada.site", custom_domain = true },
+  { pattern = "wangdada.site/*", zone_name = "wangdada.site" }
+]
+
+[assets]
+directory = "../frontend/dist"
+not_found_handling = "single-page-application"
