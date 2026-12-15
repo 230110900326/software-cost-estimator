@@ -24,6 +24,7 @@ const mapping = ref({})
 const features = ref([])
 const currentStep = ref(0)
 const projectName = ref('')
+const reportFileName = ref('')
 const options = ref({ stageFactors: [], applicationFactors: [], languageFactors: [] })
 const stageFactor = ref(1.21)
 const applicationFactor = ref(1)
@@ -117,6 +118,12 @@ const reportTypeCounts = computed(() => {
   const counts = { ILF: 0, EIF: 0, EI: 0, EO: 0, EQ: 0 }
   for (const item of result.value?.itemResults || []) counts[item.functionType] = (counts[item.functionType] || 0) + 1
   return counts
+})
+const outputFileName = computed(() => {
+  const custom = reportFileName.value.trim()
+  const base = custom || `${projectName.value || '软件造价评估'}-造价评估`
+  const safe = base.replace(/[\\/:*?"<>|]/g, '').replace(/\.xlsx$/i, '').trim()
+  return `${safe || '软件造价评估'}.xlsx`
 })
 const selectedCount = computed(() => selection.value.size)
 const allVisibleSelected = computed(() => reviewFeatures.value.length > 0 && reviewFeatures.value.every((feature) => selection.value.has(feature.id)))
@@ -316,7 +323,7 @@ async function calculateAndExport() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `${(projectName.value || '软件造价评估').replace(/[\/:*?"<>|]/g, '')}-造价评估.xlsx`
+    link.download = outputFileName.value
     link.click()
     URL.revokeObjectURL(url)
     currentStep.value = 3
@@ -347,6 +354,7 @@ function applyBulkValue() {
 async function resetWorkflow() {
   if (uploadId.value) await fetch(apiPath(`/api/v1/imports/${uploadId.value}`), { method: 'DELETE' }).catch(() => {})
   uploadId.value = ''; sourceName.value = ''; preview.value = null; features.value = []; result.value = null; error.value = ''
+  reportFileName.value = ''; projectName.value = ''
   selection.value = new Set(); currentStep.value = 0
 }
 function formatNumber(value, digits = 2) {
@@ -413,11 +421,20 @@ function formatNumber(value, digits = 2) {
             </tbody></table></div><div class="table-footer">此表只展示输入的业务功能清单。类别、UFP、复杂度、复用度、US 与金额将在生成报告时由系统写入 Excel 模板。</div>
           </div>
 
-          <section class="estimate-settings panel"><div class="settings-heading"><div><h2>报告设置</h2><p>除“规模估算”外，模板中的费率、单价和引用公式保持原样</p></div><span>{{ selectedTemplate === 'modification' ? '重用程度 + 修改类型模板' : '复杂程度 + 复用程度模板' }}</span></div><div class="settings-grid"><label class="field project-field"><span>项目名称</span><input v-model.trim="projectName" placeholder="用于生成评估文件名称" /></label><div class="template-lock"><strong>模板参数已锁定</strong><span>估算时机、应用类型、开发语言、生产率和单价均沿用模板预设，不在导出时改写。</span></div></div></section>
+          <section class="estimate-settings panel">
+            <div class="settings-heading"><div><h2>报告设置</h2><p>配置项目名称和文件名称，并确认本次导出的内容</p></div><span>{{ selectedTemplate === 'modification' ? '重用程度 + 修改类型模板' : '复杂程度 + 复用程度模板' }}</span></div>
+            <div class="settings-grid report-settings-grid">
+              <label class="field"><span>项目名称</span><input v-model.trim="projectName" placeholder="填写项目全称" /></label>
+              <label class="field"><span>报告文件名</span><div class="filename-input"><input v-model.trim="reportFileName" :placeholder="projectName ? `${projectName}-造价评估` : '软件造价评估'" /><small>.xlsx</small></div></label>
+              <div class="setting-card"><span>输出模板</span><strong>{{ selectedTemplate === 'modification' ? '重用程度 + 修改类型' : '复杂程度 + 复用程度' }}</strong><small>沿用模板原公式与单价</small></div>
+              <div class="setting-card"><span>导出格式</span><strong>Excel 工作簿</strong><small>.xlsx · 保留样式和合并单元格</small></div>
+              <div class="setting-card"><span>功能项处理</span><strong>{{ includedCount }} 项计入 · {{ autoExcludedCount }} 项排除</strong><small>未计入项备注统一为“不计入功能点”</small></div>
+            </div>
+          </section>
           <div class="panel-actions review-footer"><button class="button secondary" @click="currentStep = 1"><ArrowLeft :size="16" />返回字段映射</button><div class="footer-primary"><span v-if="issueCount">请先补齐 {{ issueCount }} 条功能项</span><button class="button primary" :disabled="busy || issueCount > 0 || includedCount === 0" @click="calculateAndExport"><LoaderCircle v-if="busy" class="spin" :size="16" /><Calculator v-else :size="16" />{{ busy ? '正在计算并生成…' : '计算并下载评估文件' }}<ArrowRight v-if="!busy" :size="16" /></button></div></div>
         </section>
 
-        <section v-else class="result-view panel"><div class="success-mark"><Check :size="25" /></div><h2>评估文件已生成</h2><p class="result-name">{{ projectName || '软件造价评估' }}-造价评估.xlsx</p><div v-if="result" class="summary-grid"><div><span>未调整功能点 UFP</span><strong>{{ formatNumber(result.ufpTotal) }}</strong></div><div><span>规模 US</span><strong>{{ formatNumber(result.usTotal) }}</strong></div><template v-if="selectedTemplate === 'standard'"><div><span>调整后规模</span><strong>{{ formatNumber(result.adjustedSize, 4) }}</strong></div><div><span>中位费用（万元）</span><strong>{{ formatNumber(result.costWan?.median, 4) }}</strong></div></template><template v-else><div><span>计价方式</span><strong>报告模板公式</strong></div><div><span>单价来源</span><strong>开发费用估算</strong></div></template></div><div v-if="result" class="report-derived"><div><strong>报告已写入模板规定的推导字段</strong><span>标准模板只写复杂程度与复用程度；修改类型模板只写重用程度与修改类型，不会混用三套字段。</span></div><div class="type-counts"><span v-for="(count, type) in reportTypeCounts" :key="type"><b>{{ type }}</b>{{ count }} 项</span></div></div><div class="panel-actions centered-actions"><button class="button secondary" @click="currentStep = 2"><ArrowLeft :size="16" />返回修改</button><button class="button primary" @click="calculateAndExport"><Download :size="16" />再次下载</button><button class="icon-button" title="新建评估" aria-label="新建评估" @click="resetWorkflow"><Trash2 :size="17" /></button></div></section>
+        <section v-else class="result-view panel"><div class="success-mark"><Check :size="25" /></div><h2>评估文件已生成</h2><p class="result-name">{{ outputFileName }}</p><div v-if="result" class="summary-grid"><div><span>未调整功能点 UFP</span><strong>{{ formatNumber(result.ufpTotal) }}</strong></div><div><span>规模 US</span><strong>{{ formatNumber(result.usTotal) }}</strong></div><template v-if="selectedTemplate === 'standard'"><div><span>调整后规模</span><strong>{{ formatNumber(result.adjustedSize, 4) }}</strong></div><div><span>中位费用（万元）</span><strong>{{ formatNumber(result.costWan?.median, 4) }}</strong></div></template><template v-else><div><span>计价方式</span><strong>报告模板公式</strong></div><div><span>单价来源</span><strong>开发费用估算</strong></div></template></div><div v-if="result" class="report-derived"><div><strong>报告已写入模板规定的推导字段</strong><span>标准模板只写复杂程度与复用程度；修改类型模板只写重用程度与修改类型，不会混用三套字段。</span></div><div class="type-counts"><span v-for="(count, type) in reportTypeCounts" :key="type"><b>{{ type }}</b>{{ count }} 项</span></div></div><div class="panel-actions centered-actions"><button class="button secondary" @click="currentStep = 2"><ArrowLeft :size="16" />返回修改</button><button class="button primary" @click="calculateAndExport"><Download :size="16" />再次下载</button><button class="icon-button" title="新建评估" aria-label="新建评估" @click="resetWorkflow"><Trash2 :size="17" /></button></div></section>
       </div>
     </main>
   </div>

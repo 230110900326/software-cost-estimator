@@ -6,7 +6,7 @@ export default {
     }
     if (url.pathname === "/") {
       return new Response(null, { status: 302, headers: {
-        "Location": "https://wangdada.site/v/chunked-fast-20261215",
+        "Location": "https://wangdada.site/v/report-settings-20261215",
         "Cache-Control": "no-store, no-cache, must-revalidate",
       } });
     }
@@ -14,8 +14,8 @@ export default {
       const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="theme-color" content="#f5f7f6" /><title>软件造价评估工具</title>
-<script type="module" crossorigin src="/assets/index-Czyn7AsY.js"></script>
-<link rel="stylesheet" crossorigin href="/assets/index-DxwC3tDj.css" /></head>
+<script type="module" crossorigin src="/assets/index-1AcYzLTF.js"></script>
+<link rel="stylesheet" crossorigin href="/assets/index-DTgKqL7k.css" /></head>
 <body><div id="app"></div></body></html>`;
       return new Response(html, { status: 200, headers: {
         "Content-Type": "text/html; charset=utf-8",
