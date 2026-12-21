@@ -6,6 +6,11 @@ import com.example.estimator.domain.StandardRules;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.SpreadsheetVersion;
@@ -637,4 +642,322 @@ public class TemplateExportService {
                                  int totalRow, List<Integer> mergeColumns,
                                  boolean usesModificationFormulas) {}
     private record FormulaPrototype(int sourceExcelRow, String formula) {}
+
+    private static final String DETAIL_SHEET_NAME = "附2-1定制软件明细表";
+
+    /** 赣州评估情况表：附件1 汇总 + 附2-1 明细 + 附2-2 测算 + 附2-3 系数；参数与选项全部来自模板配置。 */
+    public byte[] writeAssessmentReport(String projectName, List<FeatureInput> features,
+                                        EstimationEngine.Parameters parameters,
+                                        Map<String, Object> pricingOptions) throws Exception {
+        return writeAssessmentReport(projectName, features, parameters, pricingOptions, "standard");
+    }
+
+    /** 赣州评估情况表；baseTemplate 决定 UFP 与叠加口径（standard / modification）。 */
+    public byte[] writeAssessmentReport(String projectName, List<FeatureInput> features,
+                                        EstimationEngine.Parameters parameters,
+                                        Map<String, Object> pricingOptions, String baseTemplate) throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            String cf = parameters.stageFactor().stripTrailingZeros().toPlainString();
+            String pdr = parameters.productivityMedianHoursPerFp().stripTrailingZeros().toPlainString();
+            String hm = parameters.hoursPerPersonMonth().stripTrailingZeros().toPlainString();
+            String fYuan = parameters.costPerPersonMonthWan().multiply(java.math.BigDecimal.valueOf(10000)).stripTrailingZeros().toPlainString();
+
+            List<FeatureInput> rows = features == null ? List.of() : features;
+            int firstDataRow = 7;
+            int lastDataRow = firstDataRow + rows.size() - 1;
+            if (lastDataRow < firstDataRow) lastDataRow = firstDataRow;
+            int totalRow = lastDataRow + 1;
+
+            buildDetailSheet(workbook, projectName, rows, parameters, cf, pdr, hm, fYuan, firstDataRow, lastDataRow,
+                    totalRow, "modification".equals(baseTemplate));
+            buildCalculationSheet(workbook, parameters, totalRow, cf);
+            buildSummarySheet(workbook, projectName, totalRow);
+            buildFactorSheet(workbook, pricingOptions, projectName, parameters);
+
+            org.apache.poi.ss.usermodel.FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            evaluator.evaluateAll();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            workbook.write(output);
+            return output.toByteArray();
+        }
+    }
+
+    private void buildDetailSheet(XSSFWorkbook workbook, String projectName, List<FeatureInput> rows,
+                                  EstimationEngine.Parameters parameters, String cf, String pdr, String hm,
+                                  String fYuan, int firstDataRow, int lastDataRow, int totalRow,
+                                  boolean modificationBasis) {
+        Sheet sheet = workbook.createSheet(DETAIL_SHEET_NAME);
+        String[] headers = {"编号", "子系统", "一级模块", "二级模块", "三级模块", "功能项描述", "功能点计数项名称",
+                "类别", "UFP", "重用程度", "修改类型", "US", "金额(元)", "备注"};
+        CellStyle titleStyle = titleStyle(workbook);
+        CellStyle headerStyle = headerStyle(workbook);
+        CellStyle cellStyle = borderedStyle(workbook, false);
+        CellStyle totalStyle = borderedStyle(workbook, true);
+        text(sheet.createRow(0), 0, "附件2-1", titleStyle);
+        text(sheet.createRow(1), 0, projectName + "功能点软件造价评估明细表", titleStyle);
+        sheet.addMergedRegion(new CellRangeAddress(1, 1, 0, headers.length - 1));
+        Row methodRow = sheet.createRow(2);
+        text(methodRow, 0, "规模估算方法", null);
+        text(methodRow, 2, "估算功能点", null);
+        Row countRow = sheet.createRow(3);
+        text(countRow, 0, "功能点合计", null);
+        setFormula(countRow, 2, "SUM(I" + firstDataRow + ":I" + lastDataRow + ")");
+        Row adjustedRow = sheet.createRow(4);
+        text(adjustedRow, 0, "调整后功能点", null);
+        setFormula(adjustedRow, 2, "SUM(L" + firstDataRow + ":L" + lastDataRow + ")");
+        Row header = sheet.createRow(5);
+        for (int i = 0; i < headers.length; i++) text(header, i, headers[i], headerStyle);
+        for (int index = 0; index < rows.size(); index++) {
+            FeatureInput feature = rows.get(index);
+            int excelRow = firstDataRow + index;
+            Row row = sheet.createRow(excelRow - 1);
+            styleRowRange(row, headers.length, cellStyle);
+            setFormula(row, 0, "ROW()-" + (firstDataRow - 1));
+            text(row, 1, safe(feature.subsystemName() != null && !feature.subsystemName().isBlank()
+                    ? feature.subsystemName() : feature.systemName()), null);
+            text(row, 2, safe(feature.moduleLevel1()), null);
+            text(row, 3, safe(feature.moduleLevel2()), null);
+            text(row, 4, safe(feature.moduleLevel3()), null);
+            text(row, 5, safe(feature.originalDescription()), null);
+            text(row, 6, safe(feature.countingItemName()), null);
+            boolean counted = Boolean.TRUE.equals(feature.included())
+                    && feature.functionCategory() != null && !feature.functionCategory().isBlank();
+            if (counted) {
+                String category = feature.functionCategory().trim().toUpperCase();
+                text(row, 7, category, null);
+                if (feature.ufpOverride() != null) set(row, 8, feature.ufpOverride().doubleValue());
+                else set(row, 8, ufpFor(category, modificationBasis));
+                text(row, 9, toChineseLevel(feature.reuseLevel()), null);
+                text(row, 10, toChineseModification(feature.modificationType()), null);
+                BigDecimal quantity = feature.quantity() == null ? BigDecimal.ONE : feature.quantity();
+                String quantityPart = quantity.compareTo(BigDecimal.ONE) == 0 ? ""
+                        : "*" + quantity.stripTrailingZeros().toPlainString();
+                if (feature.usOverride() != null) set(row, 11, feature.usOverride().doubleValue());
+                else setFormula(row, 11, "IF(I" + excelRow + "=\"\",\"\",I" + excelRow
+                        + "*IF(J" + excelRow + "=\"高\",1/3,IF(J" + excelRow + "=\"中\",2/3,1))"
+                        + "*IF(K" + excelRow + "=\"修改\",0.8,IF(K" + excelRow + "=\"删除\",0.2,1))" + quantityPart + ")");
+                setFormula(row, 12, "IF(L" + excelRow + "=\"\",\"\",L" + excelRow + "*" + cf + "*"
+                        + parameters.applicationFactor().stripTrailingZeros().toPlainString() + "*"
+                        + parameters.languageFactor().stripTrailingZeros().toPlainString() + "*" + pdr + "/" + hm
+                        + "*" + fYuan + ")");
+            } else {
+                text(row, 7, null, null);
+            }
+            text(row, 13, safe(feature.remark()), null);
+        }
+        Row total = sheet.createRow(totalRow - 1);
+        styleRowRange(total, headers.length, totalStyle);
+        text(total, 0, "合计", null);
+        setFormula(total, 8, "SUM(I" + firstDataRow + ":I" + lastDataRow + ")");
+        setFormula(total, 11, "SUM(L" + firstDataRow + ":L" + lastDataRow + ")");
+        setFormula(total, 12, "SUM(M" + firstDataRow + ":M" + lastDataRow + ")");
+        int[] widths = {6, 22, 16, 16, 16, 40, 20, 8, 8, 9, 9, 9, 12, 24};
+        for (int i = 0; i < widths.length; i++) sheet.setColumnWidth(i, widths[i] * 256);
+    }
+
+    private void buildCalculationSheet(XSSFWorkbook workbook, EstimationEngine.Parameters parameters,
+                                       int totalRow, String cf) {
+        Sheet sheet = workbook.createSheet("附2-2软件开发费测算表");
+        CellStyle titleStyle = titleStyle(workbook);
+        String pdr = parameters.productivityMedianHoursPerFp().stripTrailingZeros().toPlainString();
+        String hm = parameters.hoursPerPersonMonth().stripTrailingZeros().toPlainString();
+        String f = parameters.costPerPersonMonthWan().stripTrailingZeros().toPlainString();
+        String low = parameters.lowProductivityMultiplier().stripTrailingZeros().toPlainString();
+        String high = parameters.highProductivityMultiplier().stripTrailingZeros().toPlainString();
+        text(sheet.createRow(0), 0, "附件2-2", titleStyle);
+        text(sheet.createRow(1), 0, "定制软件开发费测算表", titleStyle);
+        Object[][] rows = {
+                {"未调整软件规模US（功能点）", "='"+ DETAIL_SHEET_NAME + "'!L" + totalRow, "规模估算结果取值"},
+                {"规模调整因子CF", cf, "根据估算时机取值"},
+                {"系统类型调整因子SCF", parameters.applicationFactor().stripTrailingZeros().toPlainString(), "根据软件功能类别取值"},
+                {"开发语言调整因子LF", parameters.languageFactor().stripTrailingZeros().toPlainString(), "根据软件开发语言类别取值"},
+                {"调整后软件规模AS（功能点）", "=B3*B4*B5*B6", "AS=US×CF×SCF×LF"},
+                {"功能点耗时率 PDR（人时/功能点）", "=B9*" + low, "下限"},
+                {null, pdr, "《中国软件行业基准数据》中位数"},
+                {null, "=B9*" + high, "上限"},
+                {"软件开发工作量 AE（人时）", "=B7*B8", "下限"},
+                {null, "=B7*B9", "中值（建议值）"},
+                {null, "=B7*B10", "上限"},
+                {"人月折算系数 HM（人时每人月）", hm, null},
+                {"软件开发基准人月费率 F（万元每人月）", f, "江西财政标准"},
+                {"软件开发费用 SDC（万元）", "=B11/B14*B15", "下限"},
+                {null, "=B12/B14*B15", "中值（建议值）"},
+                {null, "=B13/B14*B15", "上限"},
+        };
+        for (int i = 0; i < rows.length; i++) {
+            Row row = sheet.createRow(2 + i);
+            if (rows[i][0] != null) text(row, 0, String.valueOf(rows[i][0]), null);
+            Object value = rows[i][1];
+            if (String.valueOf(value).startsWith("=")) setFormula(row, 1, String.valueOf(value).substring(1));
+            else if (isNumber(String.valueOf(value))) set(row, 1, Double.parseDouble(String.valueOf(value)));
+            else text(row, 1, String.valueOf(value), null);
+            if (rows[i][2] != null) text(row, 2, String.valueOf(rows[i][2]), null);
+        }
+        sheet.setColumnWidth(0, 34 * 256);
+        sheet.setColumnWidth(1, 14 * 256);
+        sheet.setColumnWidth(2, 36 * 256);
+    }
+
+    private void buildSummarySheet(XSSFWorkbook workbook, String projectName, int totalRow) {
+        Sheet sheet = workbook.createSheet("附件1 软件造价评估汇总表");
+        CellStyle titleStyle = titleStyle(workbook);
+        CellStyle headerStyle = headerStyle(workbook);
+        CellStyle cellStyle = borderedStyle(workbook, false);
+        text(sheet.createRow(0), 0, "附件1", titleStyle);
+        text(sheet.createRow(1), 0, projectName + "软件造价评估汇总表", titleStyle);
+        sheet.addMergedRegion(new CellRangeAddress(1, 1, 0, 3));
+        text(sheet.createRow(2), 0, "单位:元", null);
+        String[] headers = {"序号", "建设内容", "评估金额", "备注"};
+        Row header = sheet.createRow(3);
+        for (int i = 0; i < headers.length; i++) text(header, i, headers[i], headerStyle);
+        Row row = sheet.createRow(4);
+        styleRowRange(row, headers.length, cellStyle);
+        set(row, 0, 1);
+        text(row, 1, "定制软件开发费", null);
+        setFormula(row, 2, "'" + DETAIL_SHEET_NAME + "'!M" + totalRow);
+        text(row, 3, "依据《软件工程软件开发成本度量规范》（GB/T 36964-2018）定制软件开发费测算标准，"
+                + "通过软件功能规模数、软件开发工作量和软件开发基准数据对定制软件开发费进行估算", null);
+        sheet.setColumnWidth(1, 18 * 256);
+        sheet.setColumnWidth(2, 14 * 256);
+        sheet.setColumnWidth(3, 80 * 256);
+    }
+
+    private void buildFactorSheet(XSSFWorkbook workbook, Map<String, Object> pricingOptions, String projectName,
+                                  EstimationEngine.Parameters parameters) {
+        Sheet sheet = workbook.createSheet("附2-3评估特征系数表");
+        CellStyle titleStyle = titleStyle(workbook);
+        CellStyle headerStyle = headerStyle(workbook);
+        text(sheet.createRow(0), 0, "附件2-3", titleStyle);
+        text(sheet.createRow(1), 0, projectName + "软件定制开发部分功能点评估特征系数表", titleStyle);
+        Row head = sheet.createRow(2);
+        text(head, 0, "项目特征", headerStyle);
+        text(head, 3, "系数", headerStyle);
+        int row = 3;
+        row = factorSection(sheet, row, "规模计数时机", choices(pricingOptions, "stageFactors"), parameters.stageFactor(), false);
+        Row pdrRow = sheet.createRow(row++);
+        text(pdrRow, 0, "基准生产率（单位：人时/功能点）", null);
+        text(pdrRow, 2, "《中国软件行业基准数据》中位数", null);
+        set(pdrRow, 3, parameters.productivityMedianHoursPerFp().doubleValue());
+        text(sheet.createRow(row++), 0, "应用类型", null);
+        row = factorSection(sheet, row, null, choices(pricingOptions, "applicationFactors"), parameters.applicationFactor(), true);
+        Row quality = sheet.createRow(row++);
+        text(quality, 0, "质量特性", null);
+        text(quality, 2, "质量特性调整因子=1+0.025*（分布式处理+性能+可靠性+多重站点）", null);
+        row = factorSection(sheet, row, "分布式处理", choices(pricingOptions, "distributedProcessingOptions"),
+                BigDecimal.valueOf(parameters.distributedProcessing()), true);
+        row = factorSection(sheet, row, "性能", choices(pricingOptions, "performanceOptions"),
+                BigDecimal.valueOf(parameters.performance()), true);
+        row = factorSection(sheet, row, "可靠性", choices(pricingOptions, "reliabilityOptions"),
+                BigDecimal.valueOf(parameters.reliability()), true);
+        row = factorSection(sheet, row, "多重站点", choices(pricingOptions, "multipleSitesOptions"),
+                BigDecimal.valueOf(parameters.multipleSites()), true);
+        row = factorSection(sheet, row, "完整性级别", choices(pricingOptions, "integrityFactors"), parameters.integrityFactor(), false);
+        row = factorSection(sheet, row, "开发语言", choices(pricingOptions, "languageFactors"), parameters.languageFactor(), false);
+        factorSection(sheet, row, "开发团队背景", choices(pricingOptions, "teamFactors"), parameters.teamFactor(), false);
+        sheet.setColumnWidth(0, 22 * 256);
+        sheet.setColumnWidth(2, 60 * 256);
+        sheet.setColumnWidth(3, 10 * 256);
+        sheet.setColumnWidth(4, 14 * 256);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> choices(Map<String, Object> pricingOptions, String key) {
+        Object value = pricingOptions == null ? null : pricingOptions.get(key);
+        return value instanceof List ? (List<Map<String, Object>>) value : List.of();
+    }
+
+    /** 标准口径按类别固定 UFP；修改口径按中值复杂度权重。 */
+    private double ufpFor(String category, boolean modificationBasis) {
+        return switch (category) {
+            case "ILF" -> modificationBasis ? 10 : 7;
+            case "EIF" -> modificationBasis ? 7 : 5;
+            case "EI" -> 4;
+            case "EO" -> 5;
+            case "EQ" -> 4;
+            default -> 0;
+        };
+    }
+    /** 输出一组系数选项，target 对中的选项打 √；indent 表示组标题单独占一行。 */
+    private int factorSection(Sheet sheet, int row, String title, List<Map<String, Object>> choices,
+                              java.math.BigDecimal target, boolean indent) {
+        if (title != null) text(sheet.createRow(row++), 0, title, null);
+        for (Map<String, Object> choice : choices) {
+            Row optionRow = sheet.createRow(row++);
+            text(optionRow, 2, String.valueOf(choice.get("label")), null);
+            double factor = ((Number) choice.get("factor")).doubleValue();
+            set(optionRow, 3, factor);
+            if (BigDecimal.valueOf(factor).compareTo(target) == 0) text(optionRow, 4, "√", null);
+        }
+        return row;
+    }
+
+    private CellStyle titleStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        style.setFont(boldFont(workbook, (short) 14));
+        return style;
+    }
+
+    private CellStyle headerStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        style.setFont(boldFont(workbook, (short) 10));
+        style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        style.setAlignment(HorizontalAlignment.CENTER);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        return style;
+    }
+
+    private CellStyle borderedStyle(Workbook workbook, boolean bold) {
+        CellStyle style = workbook.createCellStyle();
+        style.setFont(bold ? boldFont(workbook, (short) 10) : plainFont(workbook, (short) 10));
+
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        return style;
+    }
+
+    private org.apache.poi.ss.usermodel.Font boldFont(Workbook workbook, short size) {
+        org.apache.poi.ss.usermodel.Font font = workbook.createFont();
+        font.setBold(true);
+        font.setFontHeightInPoints(size);
+        return font;
+    }
+
+    private org.apache.poi.ss.usermodel.Font plainFont(Workbook workbook, short size) {
+        org.apache.poi.ss.usermodel.Font font = workbook.createFont();
+        font.setFontHeightInPoints(size);
+        return font;
+    }
+
+    private boolean isNumber(String value) {
+        if (value == null || value.isBlank()) return false;
+        try {
+            Double.parseDouble(value.trim());
+            return true;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    private void text(Row row, int column, String value, CellStyle style) {
+        Cell cell = row.getCell(column);
+        if (cell == null) cell = row.createCell(column);
+        if (value != null) cell.setCellValue(value);
+        if (style != null) cell.setCellStyle(style);
+    }
+
+    private void styleRowRange(Row row, int columns, CellStyle style) {
+        for (int i = 0; i < columns; i++) {
+            Cell cell = row.getCell(i);
+            if (cell == null) cell = row.createCell(i);
+            cell.setCellStyle(style);
+        }
+    }
 }

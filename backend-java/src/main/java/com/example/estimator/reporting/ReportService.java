@@ -82,7 +82,8 @@ public class ReportService {
         }
         String displayProject = detail.project().name() + (draft ? "（内部草稿）" : "");
         byte[] bytes = switch (normalizedFormat) {
-            case "xlsx" -> excelExport.write(settings.baseTemplateId(template), displayProject, featureInputs(features), result, parameters);
+            case "xlsx" -> excelExport.writeAssessmentReport(displayProject, featureInputs(features), parameters,
+                    settings.pricingResponse(), settings.baseTemplateId(template));
             case "docx" -> writeDocx(displayProject, detail.project().description(), features, parameters, result, template, draft);
             default -> writePdf(displayProject, detail.project().description(), features, parameters, result, template, draft);
         };

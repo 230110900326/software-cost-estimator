@@ -89,7 +89,7 @@ class ProjectWorkflowIntegrationTest {
             var report = reports.generate(projectId, null, "xlsx", true, null);
             assertEquals(id, report.templateId());
             try (var workbook = new XSSFWorkbook(Files.newInputStream(reports.reportPath(report.id())))) {
-                assertNotNull(workbook.getSheet("规模估算"));
+                assertNotNull(workbook.getSheet("附2-1定制软件明细表"));
             }
         } finally {
             settings.resetGeneralConfig();

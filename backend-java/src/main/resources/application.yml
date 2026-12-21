@@ -35,7 +35,7 @@ app:
     # ===== 阿里云百炼 / 千问（替换原 Cloudflare Workers AI） =====
     # 工作空间/TokenPlan Key 必须用 https://<workspace>.<region>.maas.aliyuncs.com/compatible-mode/v1
     # 拆分总开关：false = 一条描述只出一个计数项，不拆分（对齐官方评估表口径）
-    decompose-enabled: ${AI_DECOMPOSE_ENABLED:false}
+    decompose-enabled: ${AI_DECOMPOSE_ENABLED:true}
     bailian:
       base-url: ${BAILIAN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
       api-key: ${DASHSCOPE_API_KEY:}

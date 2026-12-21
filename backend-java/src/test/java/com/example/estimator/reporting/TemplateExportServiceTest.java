@@ -14,6 +14,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -294,6 +295,48 @@ class TemplateExportServiceTest {
         return sheet.getMergedRegions().stream().anyMatch(region -> region.getFirstColumn() == column
                 && region.getLastColumn() == column && region.getLastRow() > region.getFirstRow());
     }
+    @Test
+    void assessmentReportFollowsGanzhouFormat() throws Exception {
+        var params = EstimationEngine.Parameters.defaults();
+        var features = List.of(
+                new FeatureInput("ilf", "系统A", "子系统B", "一级模块", "二级模块", "存储项目基础数据", "项目基础数据",
+                        "ILF", null, "低", "标准数据组", BigDecimal.ONE, null, null, true, "新增", "三级模块C", null),
+                new FeatureInput("ei", "系统A", "子系统B", "一级模块", "二级模块", "新增项目基础数据", "项目基础数据新增",
+                        "EI", null, "高", "编辑类事务", BigDecimal.ONE, null, null, true, "新增", null, null),
+                new FeatureInput("excluded", "系统A", "子系统B", "一级模块", "二级模块", "同一类查询不重复记录", "重复查询",
+                        null, null, "低", "同一类功能点不重复", BigDecimal.ONE, null, null, false, "新增", null, null));
+        var exporter = new TemplateExportService();
+        byte[] file = exporter.writeAssessmentReport("测试项目", features, params, exporter.options());
+        try (Workbook book = workbook(file)) {
+            assertTrue(book.getSheet("附件1 软件造价评估汇总表") != null);
+            var detail = book.getSheet("附2-1定制软件明细表");
+            assertEquals("ILF", detail.getRow(6).getCell(7).getStringCellValue());
+            assertEquals(7, detail.getRow(6).getCell(8).getNumericCellValue(), 1e-9);
+            assertEquals("低", detail.getRow(6).getCell(9).getStringCellValue());
+            assertEquals("新增", detail.getRow(6).getCell(10).getStringCellValue());
+            assertTrue(detail.getRow(6).getCell(11).getCellFormula().contains("1/3"));
+            assertTrue(detail.getRow(6).getCell(12).getCellFormula().contains("*1.21*1*1*6.19/165.36*12000"));
+            assertEquals(4, detail.getRow(7).getCell(8).getNumericCellValue(), 1e-9);
+            assertEquals("", detail.getRow(8).getCell(7).getStringCellValue());
+            var total = detail.getRow(9);
+            assertEquals("SUM(I7:I9)", total.getCell(8).getCellFormula());
+            assertEquals("SUM(L7:L9)", total.getCell(11).getCellFormula());
+            assertEquals("SUM(M7:M9)", total.getCell(12).getCellFormula());
+            var calc = book.getSheet("附2-2软件开发费测算表");
+            assertEquals("'附2-1定制软件明细表'!L10", calc.getRow(2).getCell(1).getCellFormula());
+            assertEquals("B3*B4*B5*B6", calc.getRow(6).getCell(1).getCellFormula());
+            var summary = book.getSheet("附件1 软件造价评估汇总表");
+            assertEquals("'附2-1定制软件明细表'!M10", summary.getRow(4).getCell(2).getCellFormula());
+            var factor = book.getSheet("附2-3评估特征系数表");
+            boolean marked = false;
+            for (int i = 0; i <= factor.getLastRowNum(); i++) {
+                var r = factor.getRow(i);
+                if (r != null && r.getCell(4) != null && "√".equals(r.getCell(4).getStringCellValue())) marked = true;
+            }
+            assertTrue(marked);
+        }
+    }
+
 
     private Workbook workbook(byte[] file) throws Exception {
         return WorkbookFactory.create(new ByteArrayInputStream(file));
@@ -308,3 +351,7 @@ class TemplateExportServiceTest {
                 "LOW", "HIGH", "说明", BigDecimal.ONE, null, null, true, null, "三级模块A", "四级模块B");
     }
 }
+
+
+
+
