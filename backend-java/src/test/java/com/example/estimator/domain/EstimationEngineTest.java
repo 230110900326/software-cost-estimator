@@ -24,8 +24,13 @@ class EstimationEngineTest {
         var feature = new EstimationEngine.Feature("one", "EI", "LOW", "LOW", BigDecimal.ONE, null, null, true);
         var base = engine.calculate(List.of(feature), d);
         var changed = engine.calculate(List.of(feature), p);
-        assertTrue(base.costWan().get("median").multiply(p.systemFactor())
-                .subtract(changed.costWan().get("median")).abs().compareTo(new BigDecimal("0.000001")) < 0);
+        assertEquals(0, base.costWan().get("median").compareTo(changed.costWan().get("median")));
+        var baseModification = engine.calculateModification(List.of(feature), d);
+        var changedModification = engine.calculateModification(List.of(feature), p);
+        assertTrue(baseModification.costWan().get("median")
+                .multiply(p.systemFactor())
+                .subtract(changedModification.costWan().get("median")).abs()
+                .compareTo(new BigDecimal("0.000001")) < 0);
         assertThrows(IllegalArgumentException.class, () -> engine.calculate(List.of(feature),
                 new EstimationEngine.Parameters(d.stageFactor(), d.applicationFactor(), d.languageFactor(),
                         d.productivityMedianHoursPerFp(), d.hoursPerPersonMonth(), d.costPerPersonMonthWan(),
@@ -63,7 +68,7 @@ class EstimationEngineTest {
     }
 
     @Test
-    void standardTemplateUsesGbt42449ComplexityWeights() {
+    void standardTemplateUsesCategoryFixedUfpAndComplexityUsWeights() {
         var result = engine.calculate(List.of(
                 new EstimationEngine.Feature("ilf", "ILF", "HIGH", "LOW", BigDecimal.ONE, null, null, true),
                 new EstimationEngine.Feature("eif", "EIF", "MEDIUM", "LOW", BigDecimal.ONE, null, null, true),
@@ -71,9 +76,9 @@ class EstimationEngineTest {
                 new EstimationEngine.Feature("eo", "EO", "MEDIUM", "LOW", BigDecimal.ONE, null, null, true),
                 new EstimationEngine.Feature("eq", "EQ", "HIGH", "LOW", BigDecimal.ONE, null, null, true)),
                 EstimationEngine.Parameters.defaults());
-        assertEquals(List.of("15", "7", "6", "5", "6"),
+        assertEquals(List.of("7", "5", "4", "5", "4"),
                 result.itemResults().stream().map(item -> item.ufpEach().toPlainString()).toList());
-        assertEquals(new BigDecimal("39"), result.ufpTotal());
+        assertEquals(new BigDecimal("25"), result.ufpTotal());
         assertEquals(new BigDecimal("39"), result.usTotal());
 
         var eqHighReuse = engine.calculate(List.of(new EstimationEngine.Feature(

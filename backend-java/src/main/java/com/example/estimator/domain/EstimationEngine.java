@@ -119,7 +119,7 @@ public class EstimationEngine {
             if (quantity.signum() <= 0) issues.add("feature " + feature.id() + " quantity must be > 0");
             BigDecimal standardWeight = modificationTemplate
                     ? StandardRules.weight(type, "MEDIUM")
-                    : StandardRules.weight(type, complexity);
+                    : UFP.get(type);
             BigDecimal ufp = feature.ufpOverride() == null ? standardWeight : feature.ufpOverride();
             BigDecimal baseUs = modificationTemplate
                     ? ufp.multiply(reuseFactor(reuse)).multiply(modificationFactor)
@@ -136,7 +136,7 @@ public class EstimationEngine {
             BigDecimal us = baseUs;
             BigDecimal amountYuan = us.multiply(quantity)
                     .multiply(params.stageFactor())
-                    .multiply(params.systemFactor())
+                    .multiply(modificationTemplate ? params.systemFactor() : params.applicationFactor())
                     .multiply(params.productivityMedianHoursPerFp())
                     .multiply(params.languageFactor())
                     .divide(params.hoursPerPersonMonth(), 12, java.math.RoundingMode.HALF_UP)
@@ -149,7 +149,8 @@ public class EstimationEngine {
 
         BigDecimal ufpTotal = items.stream().map(ItemResult::ufpTotal).reduce(ZERO, BigDecimal::add);
         BigDecimal usTotal = items.stream().map(ItemResult::usTotal).reduce(ZERO, BigDecimal::add);
-        BigDecimal adjustedSize = usTotal.multiply(params.stageFactor()).multiply(params.systemFactor())
+        BigDecimal adjustment = modificationTemplate ? params.systemFactor() : params.applicationFactor();
+        BigDecimal adjustedSize = usTotal.multiply(params.stageFactor()).multiply(adjustment)
                 .multiply(params.languageFactor());
         Map<String, BigDecimal> effort = new LinkedHashMap<>();
         Map<String, BigDecimal> months = new LinkedHashMap<>();

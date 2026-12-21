@@ -45,7 +45,7 @@ class TemplateExportServiceTest {
                 var costs = book.getSheet("开发费用估算");
                 if (type.equals("standard")) {
                     assertEquals(7.12, costs.getRow(5).getCell(2).getNumericCellValue());
-                    assertEquals(1.025 * 1.1 * 1.2, costs.getRow(10).getCell(2).getNumericCellValue(), 1e-10);
+                    assertEquals(1, costs.getRow(10).getCell(2).getNumericCellValue(), 1e-10);
                     assertEquals(160, costs.getRow(14).getCell(2).getNumericCellValue());
                 } else {
                     assertEquals(7.12, costs.getRow(4).getCell(2).getNumericCellValue());

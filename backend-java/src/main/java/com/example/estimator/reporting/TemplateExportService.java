@@ -324,9 +324,7 @@ public class TemplateExportService {
         }
         applyCharacteristics(features, rules, parameters);
         setCellNumber(costs, 5, 2, parameters.productivityMedianHoursPerFp());
-        setCellNumber(costs, 10, 2, parameters.nonFunctionalFactor().multiply(parameters.integrityFactor())
-                .multiply(parameters.languageFactor()).multiply(parameters.teamFactor()));
-        setCellText(costs, 10, 3, "开发语言及项目特征综合调整系数");
+        setCellNumber(costs, 10, 2, parameters.languageFactor());
         setCellNumber(costs, 14, 2, parameters.hoursPerPersonMonth());
         setCellNumber(costs, 15, 2, parameters.costPerPersonMonthWan());
         setFormula(costs.getRow(4), 2, "C6*" + parameters.lowProductivityMultiplier().toPlainString());
