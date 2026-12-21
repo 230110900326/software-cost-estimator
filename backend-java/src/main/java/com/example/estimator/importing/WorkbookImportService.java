@@ -56,6 +56,7 @@ public class WorkbookImportService {
                 preview.put("maxRow", sheet.getLastRowNum() + 1);
                 preview.put("maxColumn", Math.max(0, sheet.getRow(0) == null ? 0 : sheet.getRow(0).getLastCellNum()));
                 preview.put("detectedHeaderRow", headerRow);
+                preview.put("detectedDataStartRow", headerRow == 0 ? 1 : headerRow + 1);
                 preview.put("headers", headers);
                 preview.put("templateId", detectTemplate(headers));
                 preview.put("suggestedMapping", suggestion);
@@ -71,21 +72,33 @@ public class WorkbookImportService {
 
     public List<Map<String, Object>> extract(Path path, String sheetName, int headerRow,
                                               Map<String, Integer> mapping) throws IOException {
+        return extract(path, sheetName, headerRow, headerRow + 1, mapping);
+    }
+
+    public List<Map<String, Object>> extract(Path path, String sheetName, int headerRow, int dataStartRow,
+                                              Map<String, Integer> mapping) throws IOException {
         if (headerRow < 1) throw new IllegalArgumentException("表头行号必须大于 0");
+        if (dataStartRow < 1 || dataStartRow <= headerRow) {
+            throw new IllegalArgumentException("数据起始行必须大于表头行");
+        }
         if (mapping == null || mapping.isEmpty()) throw new IllegalArgumentException("请至少映射一个字段");
         for (String field : mapping.keySet()) {
             if (!FIELDS.containsKey(field)) throw new IllegalArgumentException("不支持的映射字段: " + field);
         }
-        if (sheetName != null && sheetName.startsWith("Word表格 ")) return extractDocx(path, sheetName, headerRow, mapping);
+        if (sheetName != null && sheetName.startsWith("Word表格 ")) {
+            return extractDocx(path, sheetName, headerRow, dataStartRow, mapping);
+        }
         List<Map<String, Object>> records = new ArrayList<>();
         try (InputStream stream = Files.newInputStream(path); Workbook workbook = WorkbookFactory.create(stream)) {
             Sheet sheet = workbook.getSheet(sheetName);
             if (sheet == null) throw new IllegalArgumentException("选择的工作表不存在");
-            for (int rowIndex = headerRow; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+            for (int rowIndex = dataStartRow - 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
                 Row row = sheet.getRow(rowIndex);
                 if (row == null) continue;
                 Map<String, Object> record = new LinkedHashMap<>();
                 record.put("source_row", rowIndex + 1);
+                record.put("source_location", cellLocation(sheetName, rowIndex,
+                        mapping.values().stream().filter(java.util.Objects::nonNull).min(Integer::compareTo).orElse(1)));
                 boolean hasData = false;
                 for (Map.Entry<String, Integer> entry : mapping.entrySet()) {
                     Integer column = entry.getValue();
@@ -124,6 +137,7 @@ public class WorkbookImportService {
                 preview.put("maxRow", rows.size());
                 preview.put("maxColumn", rows.stream().mapToInt(List::size).max().orElse(0));
                 preview.put("detectedHeaderRow", headerRow);
+                preview.put("detectedDataStartRow", headerRow == 0 ? 1 : headerRow + 1);
                 preview.put("headers", headers);
                 preview.put("templateId", "standard");
                 preview.put("suggestedMapping", suggestion);
@@ -140,7 +154,7 @@ public class WorkbookImportService {
         return Map.of("sourceName", sourceName, "sheets", previews);
     }
 
-    private List<Map<String, Object>> extractDocx(Path path, String sheetName, int headerRow,
+    private List<Map<String, Object>> extractDocx(Path path, String sheetName, int headerRow, int dataStartRow,
                                                    Map<String, Integer> mapping) throws IOException {
         int tableIndex;
         try {
@@ -154,12 +168,18 @@ public class WorkbookImportService {
             }
             List<List<String>> rows = docxRows(document.getTables().get(tableIndex));
             if (headerRow < 1 || headerRow > rows.size()) throw new IllegalArgumentException("表头行号无效");
+            if (dataStartRow <= headerRow || dataStartRow > rows.size() + 1) {
+                throw new IllegalArgumentException("数据起始行无效");
+            }
             List<Map<String, Object>> records = new ArrayList<>();
-            for (int rowIndex = headerRow; rowIndex < rows.size(); rowIndex++) {
+            for (int rowIndex = dataStartRow - 1; rowIndex < rows.size(); rowIndex++) {
                 List<String> row = rows.get(rowIndex);
                 if (isTotalRow(row)) continue;
                 Map<String, Object> record = new LinkedHashMap<>();
                 record.put("source_row", rowIndex + 1);
+                int firstColumn = mapping.values().stream().filter(java.util.Objects::nonNull)
+                        .min(Integer::compareTo).orElse(1);
+                record.put("source_location", sheetName + "!" + columnName(Math.max(1, firstColumn)) + (rowIndex + 1));
                 boolean hasData = false;
                 for (Map.Entry<String, Integer> entry : mapping.entrySet()) {
                     Integer column = entry.getValue();
@@ -191,6 +211,21 @@ public class WorkbookImportService {
             rows.add(values);
         }
         return rows;
+    }
+
+    private String cellLocation(String sheetName, int zeroBasedRow, int oneBasedColumn) {
+        return sheetName + "!" + columnName(oneBasedColumn) + (zeroBasedRow + 1);
+    }
+
+    private String columnName(int oneBasedColumn) {
+        StringBuilder name = new StringBuilder();
+        int value = Math.max(1, oneBasedColumn);
+        while (value > 0) {
+            value--;
+            name.insert(0, (char) ('A' + value % 26));
+            value /= 26;
+        }
+        return name.toString();
     }
 
     private int detectDocxHeaderRow(List<List<String>> rows) {
@@ -298,6 +333,9 @@ public class WorkbookImportService {
                     break;
                 }
             }
+        }
+        if (!mapping.containsKey("counting_item_name") && mapping.containsKey("module_level_2")) {
+            mapping.put("counting_item_name", mapping.get("module_level_2"));
         }
         return mapping;
     }

@@ -8,5 +8,10 @@ import java.util.Optional;
 public interface FunctionDecompositionAdvisor {
     Optional<List<Suggestion>> suggest(Map<String, Object> feature);
 
-    record Suggestion(String countingItemName, String functionCategory, double confidence, String basis) {}
+    record Suggestion(String countingItemName, String functionCategory, double confidence, String basis,
+                      String evidence) {
+        public Suggestion(String countingItemName, String functionCategory, double confidence, String basis) {
+            this(countingItemName, functionCategory, confidence, basis, "");
+        }
+    }
 }

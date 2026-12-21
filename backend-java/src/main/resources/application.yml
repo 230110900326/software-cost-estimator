@@ -3,6 +3,15 @@ server:
 spring:
   application:
     name: software-cost-estimator
+  datasource:
+    url: jdbc:sqlite:${app.database-path:../data/estimator.db}
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      maximum-pool-size: 1
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
   jackson:
     default-property-inclusion: non_null
   servlet:
@@ -11,3 +20,26 @@ spring:
       max-request-size: 21MB
 app:
   upload-dir: ../data/uploads
+  database-path: ../data/estimator.db
+  report-dir: ../data/reports
+  ai:
+    provider: ${AI_PROVIDER:bailian}
+    enabled: ${AI_DECOMPOSITION_ENABLED:true}
+    endpoint: ${AI_DECOMPOSITION_ENDPOINT:https://wangdada.site/_ai/decompose}
+    identify-endpoint: ${AI_IDENTIFY_ENDPOINT:https://wangdada.site/_ai/identify}
+    service-token: ${AI_SERVICE_TOKEN:}
+    model-label: ${AI_MODEL:qwen3.7-flash}
+    timeout-ms: 45000
+    minimum-confidence: 0.75
+    identification-confidence: 0.65    
+    # ===== 阿里云百炼 / 千问（替换原 Cloudflare Workers AI） =====
+    # 工作空间/TokenPlan Key 必须用 https://<workspace>.<region>.maas.aliyuncs.com/compatible-mode/v1
+    # 拆分总开关：false = 一条描述只出一个计数项，不拆分（对齐官方评估表口径）
+    decompose-enabled: ${AI_DECOMPOSE_ENABLED:false}
+    bailian:
+      base-url: ${BAILIAN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      api-key: ${DASHSCOPE_API_KEY:}
+      identify-model: ${BAILIAN_IDENTIFY_MODEL:qwen3.7-flash}
+      decompose-model: ${BAILIAN_DECOMPOSE_MODEL:qwen3.7-flash}
+      identify-max-tokens: ${BAILIAN_IDENTIFY_MAX_TOKENS:2400}
+      decompose-max-tokens: ${BAILIAN_DECOMPOSE_MAX_TOKENS:1500}

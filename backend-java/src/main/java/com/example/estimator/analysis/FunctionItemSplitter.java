@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 /**
  * Hybrid decomposition entry point. Deterministic rules are loaded from an external resource and
- * produce reviewable evidence; an optional semantic advisor may propose split items first.
+ * produce reviewable evidence; an optional semantic advisor handles ambiguous descriptions.
  */
 @Service
 public class FunctionItemSplitter {
@@ -28,7 +28,8 @@ public class FunctionItemSplitter {
                                     Map<String, String> termLabels) {}
 
     private record Rules(List<String> supportCues, String clauseBoundaries,
-                         List<String> subjectSuffixes, Map<String, ActionDefinition> actions) {}
+                         List<String> subjectSuffixes, List<String> aiSplitCues,
+                         Map<String, ActionDefinition> actions) {}
 
     private final Rules rules;
     private final Map<Action, List<Pattern>> patterns;
@@ -55,16 +56,24 @@ public class FunctionItemSplitter {
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map<String, Object> record : records) {
             if (isExcluded(record)) { result.add(record); continue; }
-            if (advisor != null) {
-                Optional<List<FunctionDecompositionAdvisor.Suggestion>> suggestion = advisor.suggest(record);
-                if (suggestion.isPresent() && suggestion.get().size() >= 2) {
-                    result.addAll(fromAdvisor(record, suggestion.get()));
-                    continue;
-                }
-            }
             result.addAll(ruleSplit(record));
         }
         return result;
+    }
+
+    /** Returns true when a still-unnamed feature has enough action signals for semantic AI decomposition. */
+    public boolean shouldRequestAiSplit(Map<String, Object> record) {
+        String base = text(record.get("counting_item_name"));
+        String module = text(record.get("module_level_2"));
+        if (!base.isEmpty() && !module.isEmpty() && !base.equals(module)) return false;
+        String description = text(record.get("original_description"));
+        if (description.isBlank() || description.length() > 1800) return false;
+        long cues = rules.aiSplitCues().stream().distinct().filter(description::contains).count();
+        return cues >= 2;
+    }
+
+    public boolean acceptableSuggestions(List<FunctionDecompositionAdvisor.Suggestion> suggestions) {
+        return validAdvisorCategories(suggestions);
     }
 
     private List<Map<String, Object>> ruleSplit(Map<String, Object> record) {
@@ -77,6 +86,12 @@ public class FunctionItemSplitter {
         Set<Action> actions = baseActions.size() >= 2 ? baseActions : explicitActions;
         boolean split = actions.size() >= 2;
         if (!split) {
+            if (advisor != null && detect(description).size() >= 2) {
+                Optional<List<FunctionDecompositionAdvisor.Suggestion>> suggestion = advisor.suggest(record);
+                if (suggestion.isPresent() && validAdvisorCategories(suggestion.get())) {
+                    return fromAdvisor(record, suggestion.get());
+                }
+            }
             Map<String, Object> refined = copy(record);
             refined.put("counting_item_name", singleName(base, actions));
             return List.of(refined);
@@ -112,10 +127,25 @@ public class FunctionItemSplitter {
             analysis.put("category_source", "SEMANTIC_ADVISOR");
             analysis.put("category_basis", suggestion.basis());
             analysis.put("semantic_confidence", suggestion.confidence());
+            analysis.put("semantic_evidence", suggestion.evidence());
+            analysis.put("split_from", text(record.get("counting_item_name")));
             child.put("analysis", analysis);
             result.add(child);
         }
         return result;
+    }
+
+    private boolean validAdvisorCategories(List<FunctionDecompositionAdvisor.Suggestion> suggestions) {
+        if (suggestions.size() < 2 || suggestions.size() > 4) return false;
+        for (var suggestion : suggestions) {
+            for (Action action : Action.values()) {
+                ActionDefinition definition = definition(action);
+                boolean matches = suggestion.countingItemName().endsWith(definition.label())
+                        || definition.terms().stream().anyMatch(suggestion.countingItemName()::endsWith);
+                if (matches && !definition.category().equals(suggestion.functionCategory())) return false;
+            }
+        }
+        return true;
     }
 
     private Set<Action> detect(String text) {
@@ -145,7 +175,9 @@ public class FunctionItemSplitter {
             ActionHit right = hits.get(index);
             if (left.action() == right.action() || right.start() < left.end()) continue;
             String gap = cleaned.substring(left.end(), right.start());
-            if (gap.matches("[\\s、，,/及和或并]{1,4}")) {
+            boolean listGap = gap.length() <= 8 && gap.matches(".*[、，,/及和或并].*");
+            boolean purposeGap = gap.matches(".*(后|用于|以便|便于|后续|然后|再).*");
+            if (gap.matches("[\\s、，,/及和或并]{1,4}") || (listGap && !purposeGap)) {
                 result.add(left.action());
                 result.add(right.action());
             }

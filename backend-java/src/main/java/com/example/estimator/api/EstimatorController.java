@@ -13,6 +13,7 @@ import com.example.estimator.domain.EstimationEngine;
 import com.example.estimator.importing.WorkbookImportService;
 import com.example.estimator.importing.WorkbookStore;
 import com.example.estimator.reporting.TemplateExportService;
+import com.example.estimator.settings.AppSettingsService;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -45,13 +46,16 @@ public class EstimatorController {
     private final WorkbookImportService importService;
     private final EstimationEngine engine = new EstimationEngine();
     private final TemplateExportService exportService;
+    private final AppSettingsService settingsService;
     private final CollaborationContext collaboration;
 
     public EstimatorController(WorkbookStore workbookStore, WorkbookImportService importService,
-                               TemplateExportService exportService, CollaborationContext collaboration) {
+                               TemplateExportService exportService, AppSettingsService settingsService,
+                               CollaborationContext collaboration) {
         this.workbookStore = workbookStore;
         this.importService = importService;
         this.exportService = exportService;
+        this.settingsService = settingsService;
         this.collaboration = collaboration;
     }
 
@@ -63,13 +67,13 @@ public class EstimatorController {
     @GetMapping("/templates")
     public List<Map<String, String>> templates() {
         return List.of(
-                Map.of("id", "standard", "name", "软件造价评估标准模板（含子系统）"),
-                Map.of("id", "modification", "name", "软件造价评估模板（重用程度与修改类型）"));
+                Map.of("id", "standard", "name", "GB/T 42449-2023 标准开发模板（含子系统）"),
+                Map.of("id", "modification", "name", "本地化增强/修改模板（-c，复用程度与修改类型）"));
     }
 
     @GetMapping("/options")
     public Map<String, Object> options() throws Exception {
-        return exportService.options();
+        return settingsService.pricingResponse();
     }
 
     @PostMapping(value = "/imports/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -114,7 +118,8 @@ public class EstimatorController {
             throws Exception {
         collaboration.require(Permission.EDIT, ResourceType.UPLOAD, uploadId);
         List<Map<String, Object>> rows = importService.extract(
-                workbookStore.resolve(uploadId), request.sheetName(), request.headerRow(), request.mapping());
+                workbookStore.resolve(uploadId), request.sheetName(), request.headerRow(),
+                request.resolvedDataStartRow(), request.mapping());
         collaboration.record(AuditAction.FEATURES_EXTRACTED, ResourceType.UPLOAD, uploadId, null,
                 Map.of("sheetName", request.sheetName(), "rowCount", rows.size()));
         return Map.of("rows", rows, "count", rows.size());
@@ -132,7 +137,7 @@ public class EstimatorController {
     public EstimationEngine.Result calculate(@Valid @RequestBody CalculateRequest request) {
         List<EstimationEngine.Feature> features = request.features().stream().map(ApiDtos.FeatureInput::toDomain).toList();
         EstimationEngine.Parameters parameters = request.parameters() == null
-                ? EstimationEngine.Parameters.defaults() : request.parameters().toDomain();
+                ? settingsService.defaultParameters() : request.parameters().toDomain(settingsService.defaultParameters());
         EstimationEngine.Result result = "modification".equals(request.template())
                 ? engine.calculateModification(features, parameters)
                 : engine.calculate(features, parameters);
@@ -151,7 +156,7 @@ public class EstimatorController {
             throw new IllegalArgumentException("请选择有效的评估模板");
         }
         EstimationEngine.Parameters parameters = request.parameters() == null
-                ? EstimationEngine.Parameters.defaults() : request.parameters().toDomain();
+                ? settingsService.defaultParameters() : request.parameters().toDomain(settingsService.defaultParameters());
         List<EstimationEngine.Feature> features = request.features().stream().map(ApiDtos.FeatureInput::toDomain).toList();
         EstimationEngine.Result result = request.template().equals("modification")
                 ? engine.calculateModification(features, parameters)

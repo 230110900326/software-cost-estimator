@@ -47,6 +47,29 @@ class WorkbookImportServiceTest {
     }
 
     @Test
+    void suggestsModuleLevelTwoAsTheDefaultCountingItemNameForExcel() throws Exception {
+        Path file = temporaryDirectory.resolve("module-fallback.xlsx");
+        try (var workbook = new XSSFWorkbook()) {
+            var sheet = workbook.createSheet("功能清单");
+            var header = sheet.createRow(0);
+            header.createCell(0).setCellValue("系统");
+            header.createCell(1).setCellValue("二级功能模块");
+            header.createCell(2).setCellValue("功能描述");
+            var row = sheet.createRow(1);
+            row.createCell(0).setCellValue("智慧园区");
+            row.createCell(1).setCellValue("账号管理");
+            row.createCell(2).setCellValue("查询账号列表");
+            workbook.write(java.nio.file.Files.newOutputStream(file));
+        }
+
+        var preview = new WorkbookImportService().inspect(file, "module-fallback.xlsx");
+        var sheets = (java.util.List<Map<String, Object>>) preview.get("sheets");
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> suggestion = (Map<String, Integer>) sheets.get(0).get("suggestedMapping");
+        assertEquals(suggestion.get("module_level_2"), suggestion.get("counting_item_name"));
+    }
+
+    @Test
     void inheritsValuesFromVerticallyAndHorizontallyMergedCells() throws Exception {
         Path file = temporaryDirectory.resolve("merged-features.xlsx");
         try (var workbook = new XSSFWorkbook()) {

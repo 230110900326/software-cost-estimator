@@ -65,9 +65,25 @@ public final class ApiDtos {
             BigDecimal hoursPerPersonMonth,
             BigDecimal costPerPersonMonthWan,
             BigDecimal lowProductivityMultiplier,
-            BigDecimal highProductivityMultiplier) {
+            BigDecimal highProductivityMultiplier,
+            Integer distributedProcessing,
+            Integer performance,
+            Integer reliability,
+            Integer multipleSites,
+            BigDecimal integrityFactor,
+            BigDecimal teamFactor) {
+        public ParametersInput(BigDecimal stageFactor, BigDecimal applicationFactor, BigDecimal languageFactor,
+                               BigDecimal productivityMedianHoursPerFp, BigDecimal hoursPerPersonMonth,
+                               BigDecimal costPerPersonMonthWan, BigDecimal lowProductivityMultiplier,
+                               BigDecimal highProductivityMultiplier) {
+            this(stageFactor, applicationFactor, languageFactor, productivityMedianHoursPerFp,
+                    hoursPerPersonMonth, costPerPersonMonthWan, lowProductivityMultiplier,
+                    highProductivityMultiplier, null, null, null, null, null, null);
+        }
         public EstimationEngine.Parameters toDomain() {
-            EstimationEngine.Parameters d = EstimationEngine.Parameters.defaults();
+            return toDomain(EstimationEngine.Parameters.defaults());
+        }
+        public EstimationEngine.Parameters toDomain(EstimationEngine.Parameters d) {
             return new EstimationEngine.Parameters(
                     value(stageFactor, d.stageFactor()), value(applicationFactor, d.applicationFactor()),
                     value(languageFactor, d.languageFactor()),
@@ -75,7 +91,12 @@ public final class ApiDtos {
                     value(hoursPerPersonMonth, d.hoursPerPersonMonth()),
                     value(costPerPersonMonthWan, d.costPerPersonMonthWan()),
                     value(lowProductivityMultiplier, d.lowProductivityMultiplier()),
-                    value(highProductivityMultiplier, d.highProductivityMultiplier()));
+                    value(highProductivityMultiplier, d.highProductivityMultiplier()),
+                    distributedProcessing == null ? d.distributedProcessing() : distributedProcessing,
+                    performance == null ? d.performance() : performance,
+                    reliability == null ? d.reliability() : reliability,
+                    multipleSites == null ? d.multipleSites() : multipleSites,
+                    value(integrityFactor, d.integrityFactor()), value(teamFactor, d.teamFactor()));
         }
         private static BigDecimal value(BigDecimal value, BigDecimal fallback) {
             return value == null ? fallback : value;
@@ -90,7 +111,15 @@ public final class ApiDtos {
     public record ExtractRequest(
             @NotBlank String sheetName,
             @NotNull @DecimalMin("1") Integer headerRow,
-            @NotNull java.util.Map<String, Integer> mapping) {}
+            @DecimalMin("1") Integer dataStartRow,
+            @NotNull java.util.Map<String, Integer> mapping) {
+        public ExtractRequest(String sheetName, Integer headerRow, java.util.Map<String, Integer> mapping) {
+            this(sheetName, headerRow, null, mapping);
+        }
+        public int resolvedDataStartRow() {
+            return dataStartRow == null ? headerRow + 1 : dataStartRow;
+        }
+    }
 
     public record CompleteUploadRequest(@NotBlank String originalName, @NotNull Integer totalChunks) {}
 
