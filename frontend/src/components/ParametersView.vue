@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Info, LoaderCircle, LockKeyhole, Plus, RotateCcw, Save, SlidersHorizontal, Trash2 } from 'lucide-vue-next'
+import { Info, LoaderCircle, LockKeyhole, Plus, RotateCcw, Save, Trash2 } from 'lucide-vue-next'
 import { api, staticPreview as previewMode } from '../api.js'
 
 const props = defineProps({
@@ -20,11 +20,6 @@ const fallback = {
   stageFactors: [{ label: '估算中期', factor: 1.21 }],
   applicationFactors: [{ label: '业务处理', factor: 1 }],
   languageFactors: [{ label: 'JAVA、C++、C#、ASP.NET、PYTHON及其他同级别语言/平台', factor: 1 }],
-  productivityMedianHoursPerFp: 6.19,
-  hoursPerPersonMonth: 165.36,
-  costPerPersonMonthWan: 1.2,
-  lowProductivityMultiplier: 0.8,
-  highProductivityMultiplier: 1.2,
 }
 
 const form = ref(clonePricing(props.settings?.pricing || props.options || fallback))
@@ -39,11 +34,6 @@ function clonePricing(source) {
     stageFactors: cloneFactors(input.stageFactors, fallback.stageFactors),
     applicationFactors: cloneFactors(input.applicationFactors, fallback.applicationFactors),
     languageFactors: cloneFactors(input.languageFactors, fallback.languageFactors),
-    productivityMedianHoursPerFp: Number(input.productivityMedianHoursPerFp ?? fallback.productivityMedianHoursPerFp),
-    hoursPerPersonMonth: Number(input.hoursPerPersonMonth ?? fallback.hoursPerPersonMonth),
-    costPerPersonMonthWan: Number(input.costPerPersonMonthWan ?? fallback.costPerPersonMonthWan),
-    lowProductivityMultiplier: Number(input.lowProductivityMultiplier ?? fallback.lowProductivityMultiplier),
-    highProductivityMultiplier: Number(input.highProductivityMultiplier ?? fallback.highProductivityMultiplier),
   }
 }
 
@@ -91,18 +81,6 @@ function validate() {
       seen.add(key)
     }
   }
-  for (const [key, label] of [
-    ['productivityMedianHoursPerFp', '生产率中值'],
-    ['hoursPerPersonMonth', '每月标准工时'],
-    ['costPerPersonMonthWan', '参考人月费用'],
-  ]) {
-    const value = Number(form.value[key])
-    if (!Number.isFinite(value) || value <= 0) return `${label}必须是大于 0 的数字`
-  }
-  const low = Number(form.value.lowProductivityMultiplier)
-  const high = Number(form.value.highProductivityMultiplier)
-  if (!Number.isFinite(low) || low <= 0 || low > 1) return '低生产率系数必须大于 0 且不大于 1'
-  if (!Number.isFinite(high) || high < 1) return '高生产率系数必须不小于 1'
   return ''
 }
 
@@ -111,11 +89,6 @@ function payload() {
     stageFactors: form.value.stageFactors.map((item) => ({ label: item.label.trim(), factor: Number(item.factor) })),
     applicationFactors: form.value.applicationFactors.map((item) => ({ label: item.label.trim(), factor: Number(item.factor) })),
     languageFactors: form.value.languageFactors.map((item) => ({ label: item.label.trim(), factor: Number(item.factor) })),
-    productivityMedianHoursPerFp: Number(form.value.productivityMedianHoursPerFp),
-    hoursPerPersonMonth: Number(form.value.hoursPerPersonMonth),
-    costPerPersonMonthWan: Number(form.value.costPerPersonMonthWan),
-    lowProductivityMultiplier: Number(form.value.lowProductivityMultiplier),
-    highProductivityMultiplier: Number(form.value.highProductivityMultiplier),
   }
 }
 
@@ -153,7 +126,7 @@ async function resetDefaults() {
 <template>
   <div class="view-stack">
     <div class="section-toolbar">
-      <div><h2>计价参数</h2><p>模板中的阶段因子、应用类型因子、开发语言因子与费率可直接配置；修改后用于后续测算，历史版本保留原参数快照。</p></div>
+      <div><h2>计价参数</h2><p>阶段因子、应用类型因子、开发语言因子的选项与系数可在此维护；生产率与费率已由各地区模板单独设置。</p></div>
       <div class="toolbar-actions">
         <button class="button secondary" :disabled="resetting || saving" @click="resetDefaults"><RotateCcw :size="14" />恢复默认</button>
         <button class="button primary" :disabled="saving || resetting || (!dirty && !staticPreview)" @click="save"><LoaderCircle v-if="saving" class="spin" :size="14" /><Save v-else :size="14" />{{ saving ? '正在保存…' : '保存参数' }}</button>
@@ -173,20 +146,6 @@ async function resetDefaults() {
       <strong>{{ standard.code }}</strong>
       <span>功能规模结果标识：<code>{{ standard.reportLabel }}</code></span>
     </div>
-
-    <section class="panel parameter-panel">
-      <div class="panel-head">
-        <div><h2>生产率与费率</h2><p>单位：工时/功能点、小时/人月、万元/人月；这些参数会写入方案版本与报告公式</p></div>
-        <span class="badge primary"><SlidersHorizontal :size="12" />可配置</span>
-      </div>
-      <div class="form-grid settings-form-grid">
-        <label class="field"><span>生产率中值（工时/FP）</span><input v-model.number="form.productivityMedianHoursPerFp" type="number" step="0.01" min="0.01" /></label>
-        <label class="field"><span>每月标准工时（小时/人月）</span><input v-model.number="form.hoursPerPersonMonth" type="number" step="0.01" min="0.01" /></label>
-        <label class="field"><span>参考人月费用（万元/人月）</span><input v-model.number="form.costPerPersonMonthWan" type="number" step="0.01" min="0.01" /></label>
-        <label class="field"><span>低生产率系数（≤ 1）</span><input v-model.number="form.lowProductivityMultiplier" type="number" step="0.01" min="0.01" max="1" /></label>
-        <label class="field"><span>高生产率系数（≥ 1）</span><input v-model.number="form.highProductivityMultiplier" type="number" step="0.01" min="1" /></label>
-      </div>
-    </section>
 
     <div class="factor-grid">
       <section v-for="group in factorGroups" :key="group.key" class="panel factor-panel">
