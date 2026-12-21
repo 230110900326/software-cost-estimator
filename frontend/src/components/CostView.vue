@@ -6,7 +6,7 @@ import {
 import { api } from '../api.js'
 import { formatDateTime, formatNumber } from '../format.js'
 
-const props = defineProps({ project: Object, options: { type: Object, default: () => ({}) }, projects: { type: Array, default: () => [] }, templateNames: { type: Object, default: () => ({}) } })
+const props = defineProps({ project: Object, options: { type: Object, default: () => ({}) }, projects: { type: Array, default: () => [] }, templateNames: { type: Object, default: () => ({}) }, templates: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['project-loaded', 'open-project', 'navigate', 'toast'])
 
 const parameters = ref(defaultParameters())
@@ -23,6 +23,14 @@ const schemes = computed(() => result.value ? [
   { id: 'full', name: '完整方案', range: '高值 / 充分投入', key: 'high', color: 'full' },
 ] : [])
 const selectedScheme = computed(() => schemes.value.find((item) => item.id === scheme.value) || schemes.value[1] || null)
+const isModification = computed(() => template.value === 'modification'
+  || props.templates?.[template.value]?.baseTemplateId === 'modification')
+const scfValue = computed(() => {
+  const p = parameters.value
+  if (!isModification.value) return Number(p.applicationFactor)
+  return p.applicationFactor * (1 + 0.025 * (p.distributedProcessing + p.performance + p.reliability + p.multipleSites))
+    * p.integrityFactor * p.teamFactor
+})
 
 function defaultParameters() {
   const source = props.options || {}
@@ -112,13 +120,13 @@ function selectScheme(id) { scheme.value = id }
       </section>
 
       <section class="panel result-panel">
-        <div class="panel-head"><div><h2>测算结果</h2><p>{{ template === 'modification' ? '本地化增强/修改口径（结果标识 FP (IFPUG–GB/T 42449—2023-c)）' : 'GB/T 42449-2023 标准功能点口径 + 复用调整' }}</p></div><span v-if="result" class="badge success">已计算</span><span v-else class="badge neutral">等待测算</span></div>
+        <div class="panel-head"><div><h2>测算结果</h2><p>{{ isModification ? '本地化增强/修改口径（结果标识 FP (IFPUG–GB/T 42449—2023-c)）' : 'GB/T 42449-2023 标准功能点口径 + 复用调整' }}</p></div><span v-if="result" class="badge success">已计算</span><span v-else class="badge neutral">等待测算</span></div>
         <div v-if="!result" class="empty-block compact"><Calculator :size="28" /><strong>尚未生成测算结果</strong><span>确认左侧参数后点击“执行费用测算”。</span></div>
         <template v-else>
           <div class="result-metrics">
             <div><span>未调整软件规模 US（功能点）</span><strong>{{ formatNumber(result.usTotal) }}</strong></div>
             <div><span>规模调整因子 CF</span><strong>{{ formatNumber(parameters.stageFactor, 4) }}</strong></div>
-            <div><span>系统类型调整因子 SCF</span><strong>{{ formatNumber(parameters.applicationFactor * (1 + 0.025 * (parameters.distributedProcessing + parameters.performance + parameters.reliability + parameters.multipleSites)) * parameters.integrityFactor * parameters.teamFactor, 4) }}</strong></div>
+            <div><span>系统类型调整因子 SCF</span><strong>{{ formatNumber(scfValue, 4) }}</strong></div>
             <div><span>开发语言调整因子 LF</span><strong>{{ formatNumber(parameters.languageFactor, 4) }}</strong></div>
             <div><span>调整后软件规模 AS（功能点）</span><strong>{{ formatNumber(result.adjustedSize, 4) }}</strong></div>
             <div><span>功能点耗时率 PDR（人时/功能点）</span><strong>{{ formatNumber(parameters.productivityMedianHoursPerFp, 2) }}</strong></div>
