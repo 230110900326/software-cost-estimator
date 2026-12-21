@@ -5,7 +5,7 @@ import { api } from '../api.js'
 
 const props = defineProps({ options: { type: Object, default: () => ({}) }, staticPreview: Boolean })
 const emit = defineEmits(['toast', 'templates-updated'])
-const selected = ref('standard')
+const selected = ref('')
 const presets = ref({})
 const form = ref({})
 const loading = ref(false)
@@ -33,19 +33,22 @@ const choices = [
 watch(selected, (id) => { if (id !== '__new__') form.value = { ...(presets.value[id] || {}) } })
 
 function createNew() {
-  const source = presets.value[selected.value] || presets.value.standard
+  const source = presets.value[selected.value] || presets.value[firstPresetId()]
+    || { name: '新建模板', baseTemplateId: 'standard' }
   form.value = { ...source, name: `${source.name} 副本`, builtIn: false }
   selected.value = '__new__'
 }
 
-function cancelNew() { selected.value = 'standard' }
+function firstPresetId() { return Object.keys(presets.value)[0] || '' }
+
+function cancelNew() { selected.value = firstPresetId() }
 
 async function load() {
   if (props.staticPreview) return
   loading.value = true
   try {
     presets.value = await api('/api/v1/settings/templates')
-    if (!presets.value[selected.value] && !isNew.value) selected.value = 'standard'
+    if (!presets.value[selected.value] && !isNew.value) selected.value = firstPresetId()
     form.value = { ...(presets.value[selected.value] || {}) }
   } catch (error) { emit('toast', error.message, 'error') }
   finally { loading.value = false }
@@ -83,7 +86,7 @@ async function remove() {
     const next = { ...presets.value }
     delete next[id]
     presets.value = next
-    selected.value = 'standard'
+    selected.value = firstPresetId()
     emit('templates-updated')
     emit('toast', '模板已删除', 'success')
   } catch (error) { emit('toast', error.message, 'error') }

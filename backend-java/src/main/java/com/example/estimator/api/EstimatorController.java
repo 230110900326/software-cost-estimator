@@ -66,9 +66,13 @@ public class EstimatorController {
 
     @GetMapping("/templates")
     public List<Map<String, String>> templates() {
-        return List.of(
-                Map.of("id", "standard", "name", "GB/T 42449-2023 标准开发模板（含子系统）"),
-                Map.of("id", "modification", "name", "本地化增强/修改模板（-c，复用程度与修改类型）"));
+        List<Map<String, String>> result = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : settingsService.templates().entrySet()) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> preset = (Map<String, Object>) entry.getValue();
+            result.add(Map.of("id", entry.getKey(), "name", String.valueOf(preset.get("name"))));
+        }
+        return result;
     }
 
     @GetMapping("/options")

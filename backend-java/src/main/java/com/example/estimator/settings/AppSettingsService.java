@@ -187,12 +187,15 @@ public class AppSettingsService {
 
     public Map<String, Object> templates() {
         Map<String, Object> result = new LinkedHashMap<>();
-        for (String id : List.of("standard", "modification")) result.put(id, templatePreset(id));
-        List<String> customIds = jdbc.query("select setting_key from app_settings "
+        for (String id : customTemplateIds()) result.put(id, templatePreset(id));
+        return result;
+    }
+
+    /** 内置 standard/modification 仅作为计算口径基准，不再作为可选模板暴露。 */
+    private List<String> customTemplateIds() {
+        return jdbc.query("select setting_key from app_settings "
                 + "where setting_key like 'template_parameters_custom-%' order by updated_at, setting_key",
                 (rs, row) -> rs.getString(1).substring(TEMPLATE_PREFIX.length()));
-        for (String id : customIds) result.put(id, templatePreset(id));
-        return result;
     }
 
     public String baseTemplateId(String templateId) {
@@ -256,7 +259,6 @@ public class AppSettingsService {
     public synchronized void deleteTemplate(String templateId) {
         String id = templateId(templateId);
         if (TEMPLATE_NAMES.containsKey(id)) throw new IllegalArgumentException("内置模板不能删除，可恢复默认");
-        if (id.equals(defaultTemplate())) throw new IllegalArgumentException("请先更换系统默认模板");
         for (String table : List.of("projects", "project_versions", "report_records")) {
             Integer count = jdbc.queryForObject("select count(*) from " + table + " where template_id=?", Integer.class, id);
             if (count != null && count > 0) throw new IllegalArgumentException("模板已被项目或历史记录使用，不能删除");
@@ -309,7 +311,9 @@ public class AppSettingsService {
         Map<String, Object> source = stored == null ? Map.of() : stored;
         Map<String, Object> general = new LinkedHashMap<>();
         String template = String.valueOf(source.getOrDefault("defaultTemplate", "standard"));
-        general.put("defaultTemplate", hasTemplate(template) ? template : "standard");
+        List<String> listed = customTemplateIds();
+        if (!listed.contains(template)) template = listed.isEmpty() ? "standard" : listed.get(0);
+        general.put("defaultTemplate", template);
         general.put("defaultStageFactor", nearestFactor(source.get("defaultStageFactor"), pricing.get("stageFactors"), 1.21));
         general.put("defaultApplicationFactor", nearestFactor(source.get("defaultApplicationFactor"), pricing.get("applicationFactors"), 1.0));
         general.put("defaultLanguageFactor", nearestFactor(source.get("defaultLanguageFactor"), pricing.get("languageFactors"), 1.0));

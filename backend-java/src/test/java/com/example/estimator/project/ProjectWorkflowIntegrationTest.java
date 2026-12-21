@@ -65,9 +65,6 @@ class ProjectWorkflowIntegrationTest {
             settings.updateTemplateParameters(id, input);
             settings.updateGeneralConfig(Map.of("defaultTemplate", id));
             assertEquals(id, settings.defaultTemplate());
-            String defaultId = id;
-            assertThrows(IllegalArgumentException.class, () -> settings.deleteTemplate(defaultId));
-            settings.resetGeneralConfig();
             projectId = projects.createProject("自定义模板项目", "", id).project().id();
             assertEquals("地区标准模板修订", projects.getProject(projectId).project().templateName());
             assertEquals(2.8, ((Number) projects.getProject(projectId).parameters().get("costPerPersonMonthWan")).doubleValue());
