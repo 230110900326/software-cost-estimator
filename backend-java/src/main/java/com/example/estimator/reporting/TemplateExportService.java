@@ -522,6 +522,48 @@ public class TemplateExportService {
         }
     }
 
+    /**
+     * 按层级链合并：某一列只有在自身名称相同、且所有上级列取值也相同时才合并，
+     * 避免不同子系统下的同名模块被误合并。
+     */
+    private void mergeHierarchyChain(Sheet sheet, int firstRowIndex, int count, int... columns) {
+        for (int column : columns) {
+            int start = 0;
+            while (start < count) {
+                String value = stringValue(cellAt(sheet, firstRowIndex + start, column));
+                if (value.isBlank()) {
+                    start++;
+                    continue;
+                }
+                int end = start + 1;
+                while (end < count && sameChain(sheet, firstRowIndex, start, end, column, columns)) end++;
+                if (end - start > 1) {
+                    sheet.addMergedRegion(new CellRangeAddress(
+                            firstRowIndex + start, firstRowIndex + end - 1, column, column));
+                }
+                start = end;
+            }
+        }
+    }
+
+    private boolean sameChain(Sheet sheet, int firstRowIndex, int anchor, int candidate, int column, int[] columns) {
+        String anchorValue = stringValue(cellAt(sheet, firstRowIndex + anchor, column));
+        String candidateValue = stringValue(cellAt(sheet, firstRowIndex + candidate, column));
+        if (!anchorValue.equals(candidateValue)) return false;
+        for (int parent : columns) {
+            if (parent == column) break;
+            String anchorParent = stringValue(cellAt(sheet, firstRowIndex + anchor, parent));
+            String candidateParent = stringValue(cellAt(sheet, firstRowIndex + candidate, parent));
+            if (!anchorParent.equals(candidateParent)) return false;
+        }
+        return true;
+    }
+
+    private Cell cellAt(Sheet sheet, int rowIndex, int column) {
+        Row row = sheet.getRow(rowIndex);
+        return row == null ? null : row.getCell(column);
+    }
+
     private String stringValue(Cell cell) {
         return cell == null ? "" : cell.toString().trim();
     }
@@ -745,6 +787,7 @@ public class TemplateExportService {
             }
             text(row, 13, safe(feature.remark()), null);
         }
+        if (rows.size() > 1) mergeHierarchyChain(sheet, firstDataRow - 1, rows.size(), 1, 2, 3, 4);
         Row total = sheet.createRow(totalRow - 1);
         styleRowRange(total, headers.length, totalStyle);
         text(total, 0, "合计", null);

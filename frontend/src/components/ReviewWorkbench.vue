@@ -163,20 +163,17 @@ async function runAi() {
   if (!ids.length) { emit('toast', '没有需要 AI 识别的未确认功能项', 'info'); return }
   aiRunning.value = true
   aiProgress.value = { done: 0, total: ids.length }
-  let analyzed = 0, failed = 0, split = 0, splitInto = 0
   try {
-    for (let start = 0; start < ids.length; start += 8) {
-      const chunk = ids.slice(start, start + 8)
-      const response = await api(`/api/v1/projects/${props.project.project.id}/ai/analyze`, { method: 'POST', body: { featureIds: chunk } })
-      if (!response.enabled) { emit('toast', response.message || 'AI 智能识别未启用', 'error'); break }
-      analyzed += response.analyzed || 0; failed += response.failed || 0
-      split += response.split || 0; splitInto += response.splitInto || 0
-      if (response.features) {
-        features.value = response.features.map((item) => ({ ...item, analysis: { ...(item.analysis || {}) } }))
-        if (!features.value.some((item) => item.id === selectedId.value)) selectedId.value = features.value[0]?.id || ''
-      }
-      aiProgress.value = { done: Math.min(start + chunk.length, ids.length), total: ids.length }
+    // 一次性提交全部待识别项：后端按每批 8 项切分并用线程池并行调用模型，
+    // 写库仍在单请求单线程内串行完成，避免并发写撞 fpaId 序号。
+    const response = await api(`/api/v1/projects/${props.project.project.id}/ai/analyze`, { method: 'POST', body: { featureIds: ids } })
+    if (!response.enabled) { emit('toast', response.message || 'AI 智能识别未启用', 'error'); return }
+    const analyzed = response.analyzed || 0, failed = response.failed || 0, split = response.split || 0, splitInto = response.splitInto || 0
+    if (response.features) {
+      features.value = response.features.map((item) => ({ ...item, analysis: { ...(item.analysis || {}) } }))
+      if (!features.value.some((item) => item.id === selectedId.value)) selectedId.value = features.value[0]?.id || ''
     }
+    aiProgress.value = { done: ids.length, total: ids.length }
     if (analyzed || failed) {
       const detail = await api(`/api/v1/projects/${props.project.project.id}`)
       emit('project-loaded', detail)
@@ -206,7 +203,7 @@ function uncertaintyOf(feature) { return feature.uncertainty || feature.analysis
       <div class="toolbar-actions">
         <button class="button secondary" :disabled="saving || !dirty.size" @click="saveDirty"><Save :size="15" />保存修改<span v-if="dirty.size">（{{ dirty.size }}）</span></button>
         <button class="button secondary" @click="emit('navigate', 'cost')">下一步：费用测算<ArrowRight :size="14" /></button>
-        <button class="button primary" :disabled="aiRunning || !aiCandidateIds.length" @click="runAi"><LoaderCircle v-if="aiRunning" class="spin" :size="15" /><WandSparkles v-else :size="15" />{{ aiRunning ? `AI 识别中 ${aiProgress.done}/${aiProgress.total}` : selection.size ? `AI 识别所选（${aiCandidateIds.length}）` : 'AI 智能识别' }}</button>
+        <button class="button primary" :disabled="aiRunning || !aiCandidateIds.length" @click="runAi"><LoaderCircle v-if="aiRunning" class="spin" :size="15" /><WandSparkles v-else :size="15" />{{ aiRunning ? `AI 并行识别 ${aiProgress.total} 条…` : selection.size ? `AI 识别所选（${aiCandidateIds.length}）` : 'AI 智能识别' }}</button>
       </div>
     </div>
 

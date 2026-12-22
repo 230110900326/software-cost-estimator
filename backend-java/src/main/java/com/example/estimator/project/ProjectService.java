@@ -72,6 +72,7 @@ public class ProjectService {
     private final double identificationConfidence;
     private final boolean aiEnabled;
     private final String modelLabel;
+    private final int aiConcurrency;
     private final String datasourceUrl;
     private final String uploadDir;
     private final Path reportDir;
@@ -85,6 +86,7 @@ public class ProjectService {
                           @Value("${app.ai.identification-confidence:0.65}") double identificationConfidence,
                           @Value("${app.ai.enabled:false}") boolean aiEnabled,
                           @Value("${app.ai.model-label:@cf/meta/llama-3.1-8b-instruct-fast}") String modelLabel,
+                          @Value("${app.ai.identify-concurrency:6}") int aiConcurrency,
                           @Value("${spring.datasource.url:}") String datasourceUrl,
                           @Value("${app.upload-dir:../data/uploads}") String uploadDir,
                           @Value("${app.report-dir:../data/reports}") String reportDir) {
@@ -101,6 +103,7 @@ public class ProjectService {
         this.identificationConfidence = identificationConfidence;
         this.aiEnabled = aiEnabled;
         this.modelLabel = modelLabel;
+        this.aiConcurrency = Math.max(1, aiConcurrency);
         this.datasourceUrl = datasourceUrl;
         this.uploadDir = uploadDir;
         this.reportDir = Path.of(reportDir).toAbsolutePath().normalize();
@@ -502,19 +505,51 @@ public class ProjectService {
             if (!split) toIdentify.add(feature);
         }
 
+        int identifyBatches = (toIdentify.size() + 7) / 8;
+        List<List<ProjectFeature>> identifyBatchList = new ArrayList<>();
         for (int start = 0; start < toIdentify.size(); start += 8) {
-            List<ProjectFeature> batch = toIdentify.subList(start, Math.min(start + 8, toIdentify.size()));
-            List<Map<String, Object>> request = new ArrayList<>();
-            for (ProjectFeature feature : batch) {
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("id", feature.id());
-                item.put("module_level_2", feature.moduleLevel2());
-                item.put("counting_item_name", feature.countingItemName());
-                item.put("original_description", feature.originalDescription());
-                request.add(item);
+            identifyBatchList.add(toIdentify.subList(start, Math.min(start + 8, toIdentify.size())));
+        }
+        Map<Integer, Optional<Map<String, FunctionIdentificationAdvisor.Identification>>> identified = new LinkedHashMap<>();
+        if (!identifyBatchList.isEmpty() && identificationAdvisor.isPresent()) {
+            ExecutorService identifyExecutor = Executors.newFixedThreadPool(
+                    Math.min(aiConcurrency, identifyBatchList.size()));
+            try {
+                List<Future<Optional<Map<String, FunctionIdentificationAdvisor.Identification>>>> identifyFutures =
+                        new ArrayList<>();
+                for (List<ProjectFeature> batch : identifyBatchList) {
+                    List<Map<String, Object>> request = new ArrayList<>();
+                    for (ProjectFeature feature : batch) {
+                        Map<String, Object> item = new LinkedHashMap<>();
+                        item.put("id", feature.id());
+                        item.put("module_level_2", feature.moduleLevel2());
+                        item.put("counting_item_name", feature.countingItemName());
+                        item.put("original_description", feature.originalDescription());
+                        request.add(item);
+                    }
+                    Callable<Optional<Map<String, FunctionIdentificationAdvisor.Identification>>> task =
+                            () -> identificationAdvisor.get().identify(request);
+                    identifyFutures.add(identifyExecutor.submit(task));
+                }
+                for (int index = 0; index < identifyFutures.size(); index++) {
+                    Optional<Map<String, FunctionIdentificationAdvisor.Identification>> batchResult;
+                    try {
+                        batchResult = identifyFutures.get(index).get();
+                    } catch (ExecutionException | InterruptedException exception) {
+                        if (exception instanceof InterruptedException) Thread.currentThread().interrupt();
+                        batchResult = Optional.empty();
+                    }
+                    identified.put(index, batchResult);
+                }
+            } finally {
+                identifyExecutor.shutdownNow();
             }
-            Optional<Map<String, FunctionIdentificationAdvisor.Identification>> suggestions = identificationAdvisor.isEmpty()
-                    ? Optional.empty() : identificationAdvisor.get().identify(request);
+        }
+
+        for (int batchIndex = 0; batchIndex < identifyBatches; batchIndex++) {
+            List<ProjectFeature> batch = identifyBatchList.get(batchIndex);
+            Optional<Map<String, FunctionIdentificationAdvisor.Identification>> suggestions =
+                    identified.getOrDefault(batchIndex, Optional.empty());
             if (suggestions.isEmpty()) {
                 failed += batch.size();
                 continue;
@@ -1273,3 +1308,4 @@ public class ProjectService {
     private record ProjectCore(String id, String name, String description, String status, String templateId, String templateName,
                                String parametersJson, String createdAt, String updatedAt) {}
 }
+
